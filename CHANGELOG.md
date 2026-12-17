@@ -1,3 +1,9 @@
+EPS V6.2 simulator bench
+========================
+* The Mazda receiver, Panda and EPS flasher now target test-only build `0x17` with calibration `0xA730`.
+* The planner and torque bar use the V6.2 angle table. Each knot rises by 10% after rounding. Slew and steering gains are unchanged.
+* The flasher can update either V6.1 build directly on the isolated simulator. Keep the original verified stock backup.
+
 EPS V6.1 simulator monitor fix
 ==============================
 * Use Developer → EPS firmware to update build `0x15` directly to `0x16` on the isolated simulator.

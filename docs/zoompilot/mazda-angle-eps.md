@@ -2,54 +2,55 @@
 
 ## V6 simulation
 
-**V6.1 is for an isolated simulator only. Never connect this build to a vehicle.** The normal
-Panda/CAN harness gives the device no way to tell them apart. V6.1 has no release approval
+**V6.2 is for an isolated simulator only. Never connect this build to a vehicle.** The normal
+Panda/CAN harness gives the device no way to tell them apart. V6.2 has no release approval
 or measured vehicle delay. The controller retains the existing delay settings.
 
 Use the `develop` branch of [yummydirtx/zoompilot](https://github.com/yummydirtx/zoompilot/tree/develop)
-with its pinned `opendbc_repo` submodule. The normal device build compiles Panda with V6.1 support.
+with its pinned `opendbc_repo` submodule. The normal device build compiles Panda with V6.2 support.
 No `SIMULATION` setting is needed. On the mici UI, **Developer → EPS firmware** shows
-**V6.1 fix simulator only**. Installing this branch does not write the EPS automatically.
+**V6.2 simulator only**. Installing this branch does not write the EPS automatically.
 
 The bundled test patch was generated from `eps-cfw` commit
-`69ca49f68143799deb0537ec58686011dc70df22` using calibration format 13 and `cal_target_r9b`.
+`39bfcd817603b6eec9463011d86bc8b9fbdf1255` using calibration format 13 and `cal_target_r9b`.
 It contains changed bytes, metadata and hashes. The stock backup and complete firmware stay local.
 
 | Target | Build | CAL_ID | Telemetry layout |
 | --- | --- | --- | --- |
-| V6.1 fix device and host | `0x16` | `0xAB6A` | 5 |
+| V6.2 device and host | `0x17` | `0xA730` | 5 |
+| V6.1 fix update source | `0x16` | `0xAB6A` | 5 |
 | Original V6.1 update source | `0x15` | `0xAB6A` | 5 |
 | V6 update source | `0x14` | `0x205E` | 5 |
 | V5.1 update source | `0x13` | `0xFA90` | 5 |
 | Existing V4 compatibility | `0x11` | `0x13B7` | 4 |
 
-The receiver and Panda accept build `0x16` on layout 5 and retain the V4 bridge on layout 4.
-V5, V5.1, V6 and the original V6.1 cannot enter angle control. **Steer by angle** defaults to on and preserves any saved setting.
+The receiver and Panda accept build `0x17` on layout 5 and retain the V4 bridge on layout 4.
+V5, V5.1, V6 and both V6.1 builds cannot enter angle control. **Steer by angle** defaults to on and preserves any saved setting.
 
-### V6.1 limits
+### V6.2 limits
 
 | Speed in km/h | ≤10 | 20 | 30 | 40 | 50 | 60 | 80 | 100 | ≥120 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Angle ceiling in EPS output units | 2241 | 1724 | 1552 | 1379 | 862 | 862 | 862 | 862 | 862 |
+| Angle ceiling in EPS output units | 2465 | 1896 | 1707 | 1517 | 948 | 948 | 948 | 948 | 948 |
 
 Build `0x15` could trigger an LKAS fault when valid low-speed output exceeded the monitor’s
-stock speed limit. Build `0x16` uses the same speed selector for active angle output and
+stock speed limit. Builds `0x16` and `0x17` use the same speed selector for active angle output and
 the monitor. The monitor still checks excess output, but cannot independently detect an
 incorrect ceiling from that selector. Torque mode and standby keep the stock limit.
 
-The EPS interpolates in half-km/h increments and rounds down. The new low-speed ceiling
-is 30% higher than V6. The hard output clamp and monitor use 2241. Calibrated slew rises
-from 5296 to 6620 Q10 output units per 4 ms tick. These are internal EPS limits.
+The EPS interpolates in half-km/h increments and rounds down. Each knot is 10% higher
+than V6.1 after rounding. The maximum is 2465 internal EPS output units. At 11 km/h
+the ceiling is 2408. Calibrated slew remains 6620 Q10 output units per 4 ms tick.
 The stock torque request map and Panda steering-angle limits are unchanged.
 
-With fresh V6.1 feedback in active angle steering, ZoomPilot uses the reported EPS speed
+With fresh V6.2 feedback in active angle steering, ZoomPilot uses the reported EPS speed
 to estimate the table ceiling for the torque bar. The log fields
 `carStateSP.zoompilot.angleEps.torqueLimit` (carOutput scale) and `torqueSlewQ10`
 are zero outside that state. The bar then uses its existing speed schedule.
 
 ### Angle planning under sustained saturation
 
-On the simulator with build `0x16`, controlsd uses the speed-dependent ceiling to
+On the simulator with build `0x17`, controlsd uses the speed-dependent ceiling to
 limit further increases in the model's requested steering angle. This acts on lateral
 requests even with longitudinal control off. The model path, cruise targets, hardware
 limits and scripted test maneuvers are unchanged.
@@ -62,7 +63,7 @@ or reverse direction pass through. Normal lane-change smoothing, jerk, accelerat
 and angle limits still run downstream.
 
 The [planner](../../openpilot/sunnypilot/selfdrive/controls/lib/angle_plan.py) uses the
-[build 0x16 calibration](https://github.com/yummydirtx/eps-cfw/blob/69ca49f68143799deb0537ec58686011dc70df22/spec30/confirmed_cals.py)
+build `0x17` proportional gains and integral limit from `cal_target_r9b`
 and the ceiling from opendbc. It estimates the angle error that would use up the
 proportional part of the EPS loop at rest, with a reserve for an opposing integrator.
 Feed-forward, reference shaping, stall compensation and rack load can all change the
@@ -79,19 +80,20 @@ gap on a fixed replay alone cannot demonstrate improved path tracking.
 ### On the simulator
 
 Keep the simulator's original verified KSD5 stock backup and journal under the same VIN.
-On build `0x15`, open **Developer → EPS firmware** and check for **V6.1 to V6.1 fix (test)**.
-Choose **update to V6.1 fix**. There is no need to restore stock first. The page recognizes
+Open **Developer → EPS firmware**. The preview should read **V6.1 fix to V6.2 (test)**
+on build `0x16` or **V6.1 to V6.2 (test)** on build `0x15`.
+Choose **update to V6.2**. There is no need to restore stock first. The page recognizes
 the installed build from its IDENT frame or the completed journal when the EPS is silent.
 The flasher verifies all nine CRCs before erasing. The calibration ID alone cannot identify the build.
 
-Install and update require the pinned build `0x16` patch.
-A missing or altered patch blocks those actions. The confirmation slider reads **V6.1 bench only**.
+Install and update require the pinned build `0x17` patch.
+A missing or altered patch blocks those actions. The confirmation slider reads **V6.2 bench only**.
 The voltage, identity, rest, erase and readback checks still apply. The firmware page shows
-**V6.1 fix (test only)** after recognition. All test versions stay out of `releases.json`.
+**V6.2 (test only)** after recognition. All test versions stay out of `releases.json`.
 
 A stock install or restore changes four blocks, including the monitor block. An update from
-the original V6.1, V6 or V5.1 changes three. Finish only resumes an install or update that already targeted this
-build `0x16` image. An interrupted older install cannot switch targets.
+either V6.1 build, V6 or V5.1 changes three. Finish only resumes an install or update that already targeted this
+build `0x17` image. An interrupted older install cannot switch targets.
 
 ### Verify from the ZoomPilot root
 
@@ -107,14 +109,14 @@ python -m pytest -q opendbc_repo/opendbc/car/mazda/tests/test_mazda_angle*.py \
 ```
 
 The first two commands that run pytest use a captured IDENT frame. Set `EPS_STOCK_IMAGE` to
-your KSD5 stock backup to exercise install, updates from V5.1, V6 and the original V6.1, and restore in memory. The expected
-build `0x16` SHA-256 is `accdc14316a9092144026828c7dc4a6f453abd6a82129e3f046c078075fa58a7`.
+your KSD5 stock backup to exercise install, updates from V5.1, V6 and both V6.1 builds, and restore in memory. The expected
+build `0x17` SHA-256 is `0db6be0b4e76d994f7839d4ff1407492631f81501948286e22d9d4185be39b3e`.
 
-To check live output from the compiled code, also set `EPS_SPEC_DIR` to the V6.1 checkout's
+To check live output from the compiled code, also set `EPS_SPEC_DIR` to the V6.2 checkout's
 `spec30` directory and `SH2A_EMU` to the `sh2a_emu` directory from
 [sh2a-eps-emu at ead92b4](https://github.com/zoompilot/sh2a-eps-emu/tree/ead92b40f6608632ed494ff21fa73af6e35a50b0).
 Rerun the first two pytest commands. The test feeds the emulated hook's telemetry into
-the Mazda receiver and checks that both configurations recognize V6.1 and agree with the compiled limits.
+the Mazda receiver and checks that both configurations recognize V6.2 and agree with the compiled limits.
 It needs no vehicle or CAN adapter.
 
 ## Upstream angle controller
@@ -156,7 +158,7 @@ Untouched, and why:
 
 The Mazda angle path compares the plan with the measured steering angle. A gap over
 2.5 degrees or a restricted curvature request counts toward the saturation timer
-while speed exceeds 5 m/s and the driver is not steering. The V6.1 planner passes
+while speed exceeds 5 m/s and the driver is not steering. The V6.2 planner passes
 its own limiting flag into this check. The existing stand-by reset still applies.
 
 The turn warning also requires an active controller, an undershooting turn, and no

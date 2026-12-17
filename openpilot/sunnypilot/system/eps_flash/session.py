@@ -59,10 +59,12 @@ MAX_CYCLES = 90
 # This fork is for a Panda/CAN simulator bench. The bus cannot distinguish it from a vehicle.
 # Pin the entire test patch (including metadata and runs). P.apply also verifies both image hashes.
 V61_OLD_PATCH = os.path.join(PATCH_DIRS[0], "angle_15_r9b_test.json")
-BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_16_r9b_test.json")
+V61_PATCH = os.path.join(PATCH_DIRS[0], "angle_16_r9b_test.json")
+BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_17_r9b_test.json")
 BENCH_DIGESTS = {
   os.path.join(PATCH_DIRS[0], "angle_14_r9b_test.json"): "8b8004b33b2b6fa410bc19880ac604600478fdff1bc91f3c6267907e439fa466",
-  BENCH_PATCH: "e367d0f997780d06f84f0a6033368a13464c02b2a913d296c6105757dbf6785f",
+  BENCH_PATCH: "637ae3fe86106d5048425108983476c17b236ca224be640bfb20b0c6a15751c4",
+  V61_PATCH: "e367d0f997780d06f84f0a6033368a13464c02b2a913d296c6105757dbf6785f",
   V61_OLD_PATCH: "8c34504d016bfb6fd6a8d2a13e751285aabe625d6e73a002330e9c7fe858c003",
 }
 
@@ -88,7 +90,7 @@ VOLTAGE_BACKUP_FLOOR_MV = 11500
 
 
 KIT_BLOCKS = ((0x30000, 0x40000), (0x40000, 0x50000), (0x50000, 0x60000))
-V61_MONITOR_BLOCK = (0x10000, 0x20000)
+MONITOR_BLOCK = (0x10000, 0x20000)
 POWER_CYCLE = ("The EPS stays in its boot (no power steering). Switch the ignition off, wait 10 s, switch it on, " +
                "then come back here")
 
@@ -339,12 +341,12 @@ def _build(p: dict) -> int:
 
 
 def usable_patch(patches, stock_sha: str, hardware: bool):
-  """The device always targets the bundled V6.1 bench image. Offline rehearsals can supply their own patches."""
+  """The device always targets the bundled V6.2 bench image. Offline rehearsals can supply their own patches."""
   cands = [(path, p) for path, p in patches if p["stock_sha256"] == stock_sha]
   if hardware:
     cands = [(path, p) for path, p in cands if path == BENCH_PATCH and pinned_bench_patch(path, p)]
     if not cands:
-      return None, "V6.1 fix bench patch missing or changed"
+      return None, "V6.2 bench patch missing or changed"
   if not cands:
     return None, "no patch for this image"
   top = max(_build(p) for _, p in cands)
@@ -768,7 +770,7 @@ def plan_images(ctx: Ctx, direction: str, old_sha: str | None = None) -> tuple[b
     except P.PatchError as e:
       raise Abort(str(e)) from e
     return own_img, tgt, os.path.basename(path)
-  # Restore must cover every changed block. V6.1 also changes the monitor block, so an arbitrary
+  # Restore must cover every changed block. V6.1 and V6.2 also change the monitor block, so an arbitrary
   # older patch can no longer stand in for the image that was installed or interrupted.
   cands = [(path, p) for path, p in ctx.patches if p["stock_sha256"] == own["code_sha256"]]
   if old_sha is not None:
@@ -1189,11 +1191,11 @@ def repair_changed(ctx: Ctx, recovered: bool = False) -> dict:
       except P.PatchError:
         pass
   blocks = KIT_BLOCKS
-  # Both V6.1 builds change the monitor block. The journal must also record its erase.
+  # V6.1 and V6.2 change the monitor block. The journal must also record its erase.
   involved = (j0.get("source_sha256"), j0.get("target_sha256"))
-  if any(path in (V61_OLD_PATCH, BENCH_PATCH) and pinned_bench_patch(path, p) and p["result_sha256"] in involved
+  if any(path in (V61_OLD_PATCH, V61_PATCH, BENCH_PATCH) and pinned_bench_patch(path, p) and p["result_sha256"] in involved
          for path, p in ctx.patches):
-    blocks = (V61_MONITOR_BLOCK,) + blocks
+    blocks = (MONITOR_BLOCK,) + blocks
   pick = None
   for name, img in cands:
     c = crc_entries(ctx, img)

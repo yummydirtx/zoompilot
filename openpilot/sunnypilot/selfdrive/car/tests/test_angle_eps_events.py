@@ -92,13 +92,14 @@ class TestFill:
     assert not a.faultSelfClearing and a.seeds == 0
 
   def test_active_angle_limits_clear_on_loss_of_telemetry(self):
-    fb = SimpleNamespace(firmware=angle_module().V6_1, active_torque_limits=(1.34775, 6620),
+    limit = 2379 * (0x1718 * 4 / 32768) / 1200  # V6.2 at 11.5 km/h
+    fb = SimpleNamespace(firmware=angle_module().V6_2, active_torque_limits=(limit, 6620),
                          speed={"speed_used_kph": 11.5, "speed_subst": False}, speed_ns=1, now_ns=2)
     state = SimpleNamespace(angle_eps=True, angle_fb=fb)
     eps = car_state_sp().zoompilot.angleEps
     fill_angle_eps(eps, state, SimpleNamespace())
-    assert (eps.firmwareBuild, eps.firmwareCalId) == (0x16, 0xAB6A)
-    assert eps.torqueLimit == pytest.approx(1.34775) and eps.torqueSlewQ10 == 6620
+    assert (eps.firmwareBuild, eps.firmwareCalId) == (0x17, 0xA730)
+    assert eps.torqueLimit == pytest.approx(limit) and eps.torqueSlewQ10 == 6620
     assert eps.speedRaw == 23
     fb.speed["speed_subst"] = True
     fill_angle_eps(eps, state, SimpleNamespace())

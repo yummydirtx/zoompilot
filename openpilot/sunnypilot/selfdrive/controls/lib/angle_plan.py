@@ -2,7 +2,7 @@
 This file is part of zoompilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 
-Limit excess steering reference lead on the Mazda V6.1 simulator when the EPS runs out of authority.
+Limit excess steering reference lead on the Mazda V6.2 simulator when the EPS runs out of authority.
 """
 import math
 
@@ -16,9 +16,9 @@ import openpilot.cereal.messaging as messaging
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_CTRL
 
-# eps-cfw 69ca49f, cal_target_r9b (0x16, 0xAB6A). The two cascaded proportional gains
+# eps-cfw 39bfcd8, cal_target_r9b (0x17, 0xA730). The two cascaded proportional gains
 # have their own knots. The output ceiling comes from the pinned opendbc table.
-_FIRMWARE = (0x16, 0xAB6A)
+_FIRMWARE = (0x17, 0xA730)
 _SPEED_RAW = (0, 40, 80, 120, 160, 240)  # 0.5 km/h
 _KPO = (171080, 177660, 42112, 29610, 38164, 49350)
 _KPI = (11306, 11306, 56530, 113060, 113060, 113060)
@@ -47,7 +47,7 @@ def lead_degrees(speed_raw: int) -> float:
   shapes the reference, caps rate, adds feed-forward and handles stalls. This is a soft
   planning bound during measured saturation, never a conversion from torque to wheel angle.
   """
-  ceiling = angle.v61_angle_limit(speed_raw)
+  ceiling = angle.v62_angle_limit(speed_raw)
   reserve = min(ceiling, _gain(_I_MAX, speed_raw))
   return (ceiling + reserve) / (_gain(_KPO, speed_raw) * _gain(_KPI, speed_raw) * _ANGLE_UNITS_PER_DEG)
 
@@ -61,9 +61,9 @@ def angle_plan_curvature(cp: structs.CarParams, sm: messaging.SubMaster, vm: Veh
 
   eps = sm['carStateSP'].zoompilot.angleEps
   if ((not eps.atLimit and not was_limited) or (eps.firmwareBuild, eps.firmwareCalId) != _FIRMWARE or
-      angle.V6_1 != _FIRMWARE or eps.epsReason != angle.Reason.STEERING or
+      angle.V6_2 != _FIRMWARE or eps.epsReason != angle.Reason.STEERING or
       eps.cause.raw != _NO_CAUSE or eps.feedbackCause.raw != _NO_CAUSE or
-      eps.torqueSlewQ10 != angle.V61_RL_Q10):
+      eps.torqueSlewQ10 != angle.V62_RL_Q10):
     return requested
 
   # Require recent 100 Hz samples even when replay relaxes SubMaster liveness.
@@ -78,7 +78,7 @@ def angle_plan_curvature(cp: structs.CarParams, sm: messaging.SubMaster, vm: Veh
 
   # carOutput.torque is LKAS_EFFECTIVE on this path. A demand flag alone can also mean
   # stall compensation or slew. Require delivered output within one 12 ms report of the rail.
-  ceiling = angle.v61_angle_limit(raw) * UNITS_TO_COUNTS
+  ceiling = angle.v62_angle_limit(raw) * UNITS_TO_COUNTS
   delivered = sm['carOutput'].actuatorsOutput.torque * CarControllerParams.STEER_MAX
   tolerance = 3 * eps.torqueSlewQ10 / 1024 * UNITS_TO_COUNTS + 4  # three EPS ticks plus one CAN count step
   if not math.isclose(eps.torqueLimit * CarControllerParams.STEER_MAX, ceiling, abs_tol=0.001) or not math.isfinite(delivered):

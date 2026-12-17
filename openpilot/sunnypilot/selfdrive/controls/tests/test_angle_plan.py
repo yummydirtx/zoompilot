@@ -1,4 +1,4 @@
-"""V6.1 steering target shaping on the isolated simulator."""
+"""V6.2 steering target shaping on the isolated simulator."""
 import math
 from types import SimpleNamespace
 
@@ -30,11 +30,11 @@ class Planner(ControlsLateralZP):
     self.lp = log.VehicleParameters.new_message(valid=True, angleOffsetDeg=0.7, roll=0.02)
     sp = custom.CarStateSP.new_message()
     self.eps = sp.zoompilot.angleEps
-    self.eps.firmwareBuild, self.eps.firmwareCalId = angle.V6_1
+    self.eps.firmwareBuild, self.eps.firmwareCalId = angle.V6_2
     self.eps.atLimit = True
     self.eps.speedRaw = raw
-    self.eps.torqueLimit = angle.v61_angle_limit(raw) * UNITS_TO_COUNTS / CarControllerParams.STEER_MAX
-    self.eps.torqueSlewQ10 = angle.V61_RL_Q10
+    self.eps.torqueLimit = angle.v62_angle_limit(raw) * UNITS_TO_COUNTS / CarControllerParams.STEER_MAX
+    self.eps.torqueSlewQ10 = angle.V62_RL_Q10
     self.output = SimpleNamespace(torque=self.eps.torqueLimit * sign)
     self.sm = Messages(carState=self.cs, carStateSP=sp, vehicleParameters=self.lp, carOutput=SimpleNamespace(actuatorsOutput=self.output))
     self.sm.recv_frame = dict.fromkeys(self.sm, self.sm.frame)
@@ -60,14 +60,15 @@ def test_outward_lead_uses_eps_table_and_live_vehicle_model(raw, sign):
 
 
 def test_firmware_knots_and_interpolation():
-  assert lead_degrees(20) == pytest.approx(33.208, abs=0.05)
-  assert lead_degrees(53) == pytest.approx(16.961, abs=0.001)
-  assert lead_degrees(100) == pytest.approx(15.2, abs=0.1)
+  assert lead_degrees(20) == pytest.approx(36.288, abs=0.001)
+  assert lead_degrees(53) == pytest.approx(18.205, abs=0.001)
+  assert lead_degrees(100) == pytest.approx(16.738, abs=0.001)
   assert lead_degrees(240) == lead_degrees(260)
 
 
 @pytest.mark.parametrize("field,value", [
-  ("firmwareBuild", 0x15), ("firmwareBuild", 0x11), ("firmwareCalId", 0), ("speedRaw", 65535), ("speedRaw", 80),
+  ("firmwareBuild", 0x15), ("firmwareBuild", 0x16), ("firmwareCalId", 0xAB6A),
+  ("firmwareBuild", 0x11), ("firmwareCalId", 0), ("speedRaw", 65535), ("speedRaw", 80),
   ("torqueLimit", 0.), ("torqueLimit", float("nan")), ("torqueSlewQ10", 5296), ("epsReason", 7),
   ("feedbackCause", "speedMismatch"), ("cause", "noTelemetry"), ("atLimit", False),
 ])
