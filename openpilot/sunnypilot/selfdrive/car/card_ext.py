@@ -44,6 +44,8 @@ def fill_angle_eps(angle_eps, car_state, controller) -> None:
   angle_eps.seeds = int(seeds) & 0xFF if seeds is not None else 0
   delay = getattr(fb, "steer_actuator_delay", None)
   angle_eps.steerActuatorDelay = float(delay) if delay is not None else 0.0
+  limits = getattr(fb, "active_torque_limits", None)
+  angle_eps.torqueLimit, angle_eps.torqueSlewQ10 = limits or (0., 0)
   firmware = getattr(fb, "firmware", None)
   angle_eps.firmwareBuild, angle_eps.firmwareCalId = (int(firmware[0]) & 0xFF, int(firmware[1]) & 0xFFFF) if firmware else (0, 0)
 

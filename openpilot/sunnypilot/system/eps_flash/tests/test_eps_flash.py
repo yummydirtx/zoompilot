@@ -737,7 +737,7 @@ def wait(d, s=3.0):
 
 
 class TestDaemon:
-  def test_bundled_v6_offer_on_default_device_transport(self, tmp_path, monkeypatch):
+  def test_bundled_v61_offer_on_default_device_transport(self, tmp_path, monkeypatch):
     d, _ = daemon(tmp_path, monkeypatch)
     d.patch_dirs = S.PATCH_DIRS[:1]
     d.store().add_backup({"ts": "test", "code_sha256": S.STOCK_SHA256, "code_ok": True})
@@ -745,18 +745,18 @@ class TestDaemon:
     d.identity = {**APP_M1, **prev}
     preview = d.snapshot()
     assert preview["offers"]["update"] and preview["offers"]["patch"]["test_only"]
-    assert view.angle_line(preview) == "V5.1 to V6 (test only)"
+    assert view.angle_line(preview) == "V5.1 to V6.1 (test only)"
     d.transport_factory = d._cereal_transport
     assert d.snapshot()["offers"] == preview["offers"]
     d.identity = APP_STOCK
     install = d.snapshot()["offers"]
-    assert install["flash"] and install["patch"]["name"] == "V6 (test only)"
+    assert install["flash"] and install["patch"]["name"] == "V6.1 (test only)"
     assert install["patch"]["result_sha256"] == preview["offers"]["patch"]["result_sha256"]
-    assert all(view.SLIDER[action] == "V6 bench only" for action in ("install", "update", "finish"))
+    assert all(view.SLIDER[action] == "V6.1 bench only" for action in ("install", "update", "finish"))
 
-  def test_default_device_worker_recognizes_v6_on_can(self, tmp_path, monkeypatch):
+  def test_default_device_worker_recognizes_v61_on_can(self, tmp_path, monkeypatch):
     # Keep the daemon's normal transport and frame parser. Replace only the connection to pandad and the DID reply.
-    frames = iter([(0x6B3, bytes.fromhex("5000000014205e64"))])
+    frames = iter([(0x6B3, bytes.fromhex("5000000015ab6acc"))])
     monkeypatch.setattr(canio.CerealTransport, "__init__", lambda self: None)
     monkeypatch.setattr(canio.CerealTransport, "recv", lambda self, timeout: next(frames, None))
     monkeypatch.setattr(U.Uds, "request", lambda self, *args, **kw: bytes.fromhex("62f188") + APP_M1["f188"].encode())
@@ -767,7 +767,7 @@ class TestDaemon:
     wait(d)
     st = d.snapshot()
     assert d.result["ok"] and st["identity"]["recognized_by"] == "ident"
-    assert view.angle_line(st) == "V6 (test only)"
+    assert view.angle_line(st) == "V6.1 (test only)"
     assert st["offers"]["restore"] and not st["offers"]["update"]
 
   def test_command_runs_once_per_id_and_session_param_brackets_it(self, tmp_path, monkeypatch):
@@ -1717,7 +1717,7 @@ class TestGuide:
     assert view.card(stock_ready()).title == "install"
 
   def test_step_4_install_then_step_5(self):
-    assert view.card(stock_ready()) == view.Card("install", "step 4 of 5", None, "Tap install. About 1 min.")
+    assert view.card(stock_ready()) == view.Card("install", "step 4 of 5", None, "Tap install. Keep the simulator powered.")
     low = stock_ready(gates_erase=["battery 11.42 V, need 11.5 V (charger on)"], battery_v=11.42)
     assert view.card(low) == view.Card("install", "step 4 of 5", None, "Battery 11.4 V, needs 11.5 V. Charge the battery.",
                                        "warn")

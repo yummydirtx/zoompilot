@@ -120,8 +120,8 @@ class ControlsLateralZP:
 
   def angle_eps_steer_limit(self, sm: messaging.SubMaster) -> None:
     """The Mazda angle EPS saturates on the measured angle, as VW, Nissan and Toyota do (LatControlAngle: the wheel
-    over 2.5 deg from the plan for steerLimitTimer): its sender passes the plan through, and the EPS's own ceiling (the
-    stock assist limit) is what holds the wheel back, which carOutput never shows. Out of DRIVE (CarStateZP.angleEps.cause
+    over 2.5 deg from the plan for steerLimitTimer): its sender passes the plan through, and the EPS's own ceiling (its
+    angle torque limit) is what holds the wheel back, which carOutput never shows. Out of DRIVE (CarStateZP.angleEps.cause
     set while lateral is active) the wheel is not being steered at all: the timer starts over, so steerSaturated ("Turn
     Exceeds Steering Limit") is never raised for an EPS that is simply not steering; the angle path's own fault events say
     why. controlsd's flag is cleared too (carOutput is then the wheel, not a command)."""

@@ -2,41 +2,56 @@
 
 ## V6 simulation
 
-**Simulator bench only. Never connect this build to a vehicle.** The simulator uses the normal
-Panda/CAN harness, so the device cannot tell them apart. V6 has no release approval or measured
-vehicle delay. The controller retains the existing delay settings.
+**V6.1 is for an isolated simulator only. Never connect this build to a vehicle.** The normal
+Panda/CAN harness gives the device no way to tell them apart. V6.1 has no release approval
+or measured vehicle delay. The controller retains the existing delay settings.
 
 Use the `develop` branch of [yummydirtx/zoompilot](https://github.com/yummydirtx/zoompilot/tree/develop)
-with its pinned `opendbc_repo` submodule. The normal device build compiles Panda with V6 support.
+with its pinned `opendbc_repo` submodule. The normal device build compiles Panda with V6.1 support.
 No `SIMULATION` setting is needed. On the mici UI, **Developer → EPS firmware** shows
-**V6 simulator only**. Installing this branch does not write the EPS automatically.
+**V6.1 simulator only**. Installing this branch does not write the EPS automatically.
 
-This fork bundles a **test-only** patch generated from `eps-cfw` commit
-`6e9dc1395343768e87e1cb1ee4d76f22524a9d54`. It uses the initial nine-entry angle torque table,
-calibration format 13 and `cal_target_r9b`. The patch contains only changed bytes and hashes.
-The stock backup and complete firmware image stay local.
+The bundled test patch was generated from `eps-cfw` commit
+`c7f815a8dfb88781b2bcb04f4ad2c2f47b298b22` using calibration format 13 and `cal_target_r9b`.
+It contains changed bytes, metadata and hashes. The stock backup and complete firmware stay local.
 
 | Target | Build | CAL_ID | Telemetry layout |
 | --- | --- | --- | --- |
-| V6 device and host | `0x14` | `0x205E` | 5 |
+| V6.1 device and host | `0x15` | `0xAB6A` | 5 |
+| V6 update source | `0x14` | `0x205E` | 5 |
 | V5.1 update source | `0x13` | `0xFA90` | 5 |
 | Existing V4 compatibility | `0x11` | `0x13B7` | 4 |
 
-The receiver and Panda accept V6 on layout 5 and retain the V4 bridge on layout 4. V5 and
-V5.1 cannot enter angle control. The **steer by angle** setting defaults to on. The fork
-preserves any saved setting.
+The receiver and Panda accept V6.1 on layout 5 and retain the V4 bridge on layout 4.
+V5, V5.1 and V6 cannot enter angle control. **Steer by angle** defaults to on and preserves any saved setting.
+
+### V6.1 limits
+
+| Speed in km/h | ≤10 | 20 | 30 | 40 | 50 | 60 | 80 | 100 | ≥120 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Angle ceiling in EPS output units | 2241 | 1724 | 1552 | 1379 | 862 | 862 | 862 | 862 | 862 |
+
+The EPS interpolates in half-km/h increments and rounds down. The new low-speed ceiling
+is 30% higher than V6. The hard output clamp and monitor use 2241. Calibrated slew rises
+from 5296 to 6620 Q10 output units per 4 ms tick. These are internal EPS limits.
+The stock torque request map and Panda steering-angle limits are unchanged.
+
+With fresh V6.1 feedback in active angle steering, ZoomPilot uses the reported EPS speed
+to estimate the table ceiling for the torque bar. The log fields
+`carStateSP.zoompilot.angleEps.torqueLimit` (carOutput scale) and `torqueSlewQ10`
+are zero outside that state. The bar then uses its existing speed schedule.
 
 ### On the simulator
 
-The device flasher requires the simulator's own verified KSD5 stock backup. An existing V5.1
-simulator needs that original backup under the same VIN. Install and update use the pinned V6
-patch. A missing or altered patch blocks those actions. The confirmation slider reads **V6 bench only**.
-The normal voltage, identity, rest, erase and readback checks still apply. The firmware page shows
-**V6 (test only)** after recognition. V6 stays out of `releases.json`.
+The flasher requires the simulator's own verified KSD5 stock backup. V6 and V5.1 updates need
+that original backup under the same VIN. Install and update require the pinned V6.1 patch.
+A missing or altered patch blocks those actions. The confirmation slider reads **V6.1 bench only**.
+The voltage, identity, rest, erase and readback checks still apply. The firmware page shows
+**V6.1 (test only)** after recognition. Both test versions stay out of `releases.json`.
 
-Finish only resumes an interrupted install or update that already targeted this V6 image.
-Stock restore still uses the original backup. Complete pending work on the original branch
-before switching to this build.
+A stock install or restore changes four blocks, including the monitor block. An update from
+V6 or V5.1 changes three. Finish only resumes an install or update that already targeted this
+V6.1 image. Complete pending work on the original branch before switching builds.
 
 ### Verify from the ZoomPilot root
 
@@ -52,14 +67,14 @@ python -m pytest -q opendbc_repo/opendbc/car/mazda/tests/test_mazda_angle*.py \
 ```
 
 The first two commands that run pytest use a captured IDENT frame. Set `EPS_STOCK_IMAGE` to
-your KSD5 stock backup to exercise install, V5.1 update and restore in memory. The expected
-V6 SHA-256 is `072c7b80788cf77c7c05e6187b4bbee99a916c31de3d55bbe179c4b7f94ab9a0`.
+your KSD5 stock backup to exercise install, updates from V5.1 and V6, and restore in memory. The expected
+V6.1 SHA-256 is `08b0206f9ce1022138ea7f0b5b20c75c78d44eb1cf8bdceb9c3ad9ecdd7f72b7`.
 
-To check live output from the compiled code, also set `EPS_SPEC_DIR` to the V6 checkout's
+To check live output from the compiled code, also set `EPS_SPEC_DIR` to the V6.1 checkout's
 `spec30` directory and `SH2A_EMU` to the `sh2a_emu` directory from
 [sh2a-eps-emu at ead92b4](https://github.com/zoompilot/sh2a-eps-emu/tree/ead92b40f6608632ed494ff21fa73af6e35a50b0).
 Rerun the first two pytest commands. The test feeds the emulated hook's telemetry into
-the Mazda receiver and checks that both configurations recognize V6.
+the Mazda receiver and checks that both configurations recognize V6.1 and agree with the compiled limits.
 It needs no vehicle or CAN adapter.
 
 ## Upstream angle controller

@@ -1,9 +1,9 @@
 # zoompilot
 
-> **EPS V6 simulator bench only** · Based on [zoompilot develop at 48fb2d7](https://github.com/zoompilot/zoompilot/commit/48fb2d753c192d44e64b21d350d03d950307ed6e).
-> On this fork's `develop` branch, ZoomPilot, Panda and the on-device EPS flasher use test-only V6 by default.
+> **EPS V6.1 simulator bench only** · Based on [zoompilot develop at 48fb2d7](https://github.com/zoompilot/zoompilot/commit/48fb2d753c192d44e64b21d350d03d950307ed6e).
+> On this fork's `develop` branch, ZoomPilot, Panda and the on-device EPS flasher use test-only V6.1 by default.
 > **Never connect this build to a vehicle.** It cannot distinguish the simulator from a real EPS on CAN.
-> See [V6 setup and verification](docs/zoompilot/mazda-angle-eps.md#v6-simulation) for the bench workflow.
+> See [V6.1 setup and verification](docs/zoompilot/mazda-angle-eps.md#v6-simulation) for the bench workflow.
 
 ## Upstream project
 
@@ -15,7 +15,7 @@ This is what I run on my own 2022 CX-5 every day. There's a nicer tour of all of
 
 ## Upstream install
 
-The following URL installs the upstream release. For the V6 bench build, use [this fork’s develop branch](https://github.com/yummydirtx/zoompilot/tree/develop).
+The following URL installs the upstream release. For the V6.1 bench build, use [this fork’s develop branch](https://github.com/yummydirtx/zoompilot/tree/develop).
 
 ```
 zoompilot/main

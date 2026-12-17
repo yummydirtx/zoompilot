@@ -34,7 +34,7 @@ class DeveloperLayoutMiciSP(DeveloperLayoutMici):
 
     # Mazda EPS back up / flash / restore (sunnypilot/system/eps_flash); epsflashd runs offroad only, and the page holds
     # the device offroad while it is open
-    self._eps_flash_btn = BigButton("EPS firmware", "V6 simulator only")
+    self._eps_flash_btn = BigButton("EPS firmware", "V6.1 simulator only")
     self._eps_flash_btn.set_click_callback(self._open_eps_flash)
     self._eps_flash_btn.set_visible(_is_mazda)
     self._eps_flash_btn.set_enabled(_eps_page_allowed)

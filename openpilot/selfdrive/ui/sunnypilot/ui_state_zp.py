@@ -167,7 +167,10 @@ class UIStateZP:
   def _update_torque_utilization(self) -> None:
     torque = self.sm['carOutput'].actuatorsOutput.torque
     if self._steer_rail_schedule is not None:
-      rail = float(np.interp(self.sm['carState'].vEgo, self._steer_rail_schedule[0], self._steer_rail_schedule[1]))
+      # The angle controller publishes its own speed-dependent ceiling. It can exceed 1 on the torque scale.
+      rail = self.sm['carStateSP'].zoompilot.angleEps.torqueLimit
+      if rail <= 0.:
+        rail = float(np.interp(self.sm['carState'].vEgo, self._steer_rail_schedule[0], self._steer_rail_schedule[1]))
       torque = min(1.0, max(-1.0, torque / rail))
     self.torque_utilization = torque
 

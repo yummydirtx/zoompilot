@@ -27,7 +27,7 @@ In the boot, only Resume and Restore are offered, unless the last stop was the d
 - Release (the FIRST erase, 0x50000, was refused: nothing erased): clears "Writ" without an erase once
   every entry is proven equal to the source (uds_flash.release_writ_unchanged, review L5);
 - Repair (a LATER erase was refused): CRCs all nine entries against the unit's own dump, refuses if anything
-  outside 0x30000-0x5FFFF differs, and rewrites from the dump only the kit blocks that differ, 0x50000
+  outside the known patch blocks differs, and rewrites from the dump only the kit blocks that differ, 0x50000
   always (the CANExplorer kit's restore-changed, flash_kit_cx5/kit/uds_flash_canexplorer.py).
 A unit reporting a modified F188 is never trusted on F188 alone: identify_full() CRCs all nine entries
 against the expected patch result, and a flash or restore only ends (lock cleared) when all nine equal its
@@ -58,8 +58,11 @@ MAX_CYCLES = 90
 
 # This fork is for a Panda/CAN simulator bench. The bus cannot distinguish it from a vehicle.
 # Pin the entire test patch (including metadata and runs). P.apply also verifies both image hashes.
-BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_14_r9b_test.json")
-BENCH_PATCH_SHA256 = "8b8004b33b2b6fa410bc19880ac604600478fdff1bc91f3c6267907e439fa466"
+BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_15_r9b_test.json")
+BENCH_DIGESTS = {
+  os.path.join(PATCH_DIRS[0], "angle_14_r9b_test.json"): "8b8004b33b2b6fa410bc19880ac604600478fdff1bc91f3c6267907e439fa466",
+  BENCH_PATCH: "8c34504d016bfb6fd6a8d2a13e751285aabe625d6e73a002330e9c7fe858c003",
+}
 
 # Car battery as pandaStates.voltage reads it, minimum over the last 10 s. This car's segment starts in
 # device_data (40 segments, 32 starting with the engine off, read 2026-12-06): engine off, ignition on reads
@@ -83,7 +86,7 @@ VOLTAGE_BACKUP_FLOOR_MV = 11500
 
 
 KIT_BLOCKS = ((0x30000, 0x40000), (0x40000, 0x50000), (0x50000, 0x60000))
-PART = {a: i + 1 for i, (a, _) in enumerate(KIT_BLOCKS)}     # the page's "part n of 3"
+V61_MONITOR_BLOCK = (0x10000, 0x20000)
 POWER_CYCLE = ("The EPS stays in its boot (no power steering). Switch the ignition off, wait 10 s, switch it on, " +
                "then come back here")
 
@@ -286,16 +289,16 @@ class Status:
       self._f = None
 
 
-def bench_v6(path: str, p: dict) -> bool:
-  return (path == BENCH_PATCH and p["test_only"] and
-          sha256(json.dumps(p, sort_keys=True, separators=(",", ":")).encode()) == BENCH_PATCH_SHA256)
+def pinned_bench_patch(path: str, p: dict) -> bool:
+  return (path in BENCH_DIGESTS and p["test_only"] and
+          sha256(json.dumps(p, sort_keys=True, separators=(",", ":")).encode()) == BENCH_DIGESTS[path])
 
 
 def session_patches(patches: list, hardware: bool) -> list:
   # Keep the older releases available as sources for verification, updates and recovery.
   if not hardware:
     return patches
-  return [(path, p) for path, p in patches if bench_v6(path, p) or (path != BENCH_PATCH and not p["test_only"])]
+  return [(path, p) for path, p in patches if pinned_bench_patch(path, p) or (path not in BENCH_DIGESTS and not p["test_only"])]
 
 
 class Ctx:
@@ -334,12 +337,12 @@ def _build(p: dict) -> int:
 
 
 def usable_patch(patches, stock_sha: str, hardware: bool):
-  """The device always targets the bundled V6 bench image. Offline rehearsals can supply their own patches."""
+  """The device always targets the bundled V6.1 bench image. Offline rehearsals can supply their own patches."""
   cands = [(path, p) for path, p in patches if p["stock_sha256"] == stock_sha]
   if hardware:
-    cands = [(path, p) for path, p in cands if bench_v6(path, p)]
+    cands = [(path, p) for path, p in cands if path == BENCH_PATCH and pinned_bench_patch(path, p)]
     if not cands:
-      return None, "V6 bench patch missing or changed"
+      return None, "V6.1 bench patch missing or changed"
   if not cands:
     return None, "no patch for this image"
   top = max(_build(p) for _, p in cands)
@@ -459,10 +462,10 @@ def identify_known(ctx: Ctx, listen_s: float = 1.0) -> dict:
     ident["verified"] = False
     ident["recognized"] = False
     releases = load_releases()
-    # Recognize the selected test image without marking it as a release.
-    candidate, _ = usable_patch(ctx.patches, STOCK_SHA256, ctx.hardware)
-    if candidate and candidate[1]["test_only"] and {"build", "cal_id"} <= candidate[1].keys():
-      releases.append({**P.release_entry(candidate[1]), "test_only": True})
+    # Recognize both bench images. V6 is only an update/restore source.
+    for path, p in ctx.patches:
+      if pinned_bench_patch(path, p):
+        releases.append({**P.release_entry(p), "test_only": True})
     if "build" in ident or "cal_id" in ident:
       # Never let a stale journal override a different build or calibration heard on the bus.
       by = "ident"
@@ -763,11 +766,14 @@ def plan_images(ctx: Ctx, direction: str, old_sha: str | None = None) -> tuple[b
     except P.PatchError as e:
       raise Abort(str(e)) from e
     return own_img, tgt, os.path.basename(path)
-  # restore: the unit holds a patch result (or a mix of it and stock). The source names the image whose
-  # blocks are outside the rewritten ones; every patch changes only 0x30000-0x5FFFF, so any of them does.
+  # Restore must cover every changed block. V6.1 also changes the monitor block, so an arbitrary
+  # older patch can no longer stand in for the image that was installed or interrupted.
   cands = [(path, p) for path, p in ctx.patches if p["stock_sha256"] == own["code_sha256"]]
-  j = ctx.store.journal() or {}
-  cands.sort(key=lambda c: c[1]["result_sha256"] != (old_sha or j.get("target_sha256")))
+  if old_sha is not None:
+    cands = [(path, p) for path, p in cands if p["result_sha256"] == old_sha]
+  elif ctx.hardware:
+    # With no journal, only the pinned V6.1 image covers the union of known bench blocks.
+    cands = [(path, p) for path, p in cands if path == BENCH_PATCH and pinned_bench_patch(path, p)]
   if not cands:
     raise Abort("no patch file for this unit's image on the device: the restore source cannot be rebuilt")
   path, p = cands[0]
@@ -783,7 +789,8 @@ def run_flash(ctx: Ctx, direction: str, resume: bool = False, recovered: bool = 
   if direction not in ("flash", "restore", "update"):
     raise Abort(direction)
   _check_gates(ctx, VOLTAGE_ERASE_MV)
-  st.steps(flash_steps(direction))
+  # Block count depends on both versions. Show erase/write steps once the plan is known.
+  st.steps(flash_steps(direction, 0, 0))
   old_sha = None
   # no frame before a usable backup exists: Install, Update and Restore all start from this unit's own dump
   own = ctx.store.restore_entry(result_shas(ctx.patches))
@@ -797,8 +804,10 @@ def run_flash(ctx: Ctx, direction: str, resume: bool = False, recovered: bool = 
     if resume or recovered:
       if direction == "update" and j0.get("direction") != "update":
         raise Abort("no unfinished update to finish")
-      # resuming an update rebuilds its old release; restoring after any stop rebuilds what was being written
-      old_sha = j0.get("source_sha256") if direction == "update" else j0.get("target_sha256")
+      # A cut restore has stock as its target. Use the source for that restore and for a
+      # resumed update. Rolling back a cut install/update must cover the interrupted target.
+      use_source = direction == "update" or j0.get("direction") == "restore"
+      old_sha = j0.get("source_sha256" if use_source else "target_sha256")
     else:
       # which release the unit holds: all nine entries against each known release (F188 alone is never trusted)
       held = identify_full(ctx)
@@ -832,7 +841,7 @@ def run_flash(ctx: Ctx, direction: str, resume: bool = False, recovered: bool = 
   if resume and not recovered and ident.get("d100") not in (1, None):
     raise Abort("the EPS is still in an earlier programming session: switch the ignition off, wait 10 s, " +
                 "switch it on again, then Resume")
-  # Changing branches in the middle of a write must never retarget Finish to V6.
+  # Changing branches in the middle of a write must never retarget Finish.
   if ctx.hardware and resume and direction in ("flash", "update"):
     journal = ctx.store.journal() or {}
     if journal.get("direction") != direction or journal.get("target_sha256") != sha256(tgt):
@@ -848,8 +857,10 @@ def run_flash(ctx: Ctx, direction: str, resume: bool = False, recovered: bool = 
   ctx.store.set_journal(j)
   ctx.set_lock(True)
   st.plain("Checking the EPS before erasing.")
+  erase, write = V.plan(src, tgt)
+  st.resize_steps(flash_steps(direction, len(erase), len(write)))
   st.set(step="pre-flight", plan={"direction": direction, "what": what, "to": tgt_pn,
-                                  "blocks": [f"0x{a:05X}" for a, _ in V.plan(src, tgt)[1]]})
+                                  "blocks": [f"0x{a:05X}" for a, _ in write]})
 
   on_event = _on_event(ctx, j, direction)
 
@@ -898,8 +909,7 @@ def _on_event(ctx: Ctx, j: dict, direction: str = "flash"):
       st.step(f"erase{prog['erase']}", "run")
       st.set(step=f"erasing 0x{kw['block']:05X}")
       st.block(kw["block"], state="erasing")
-      if kw["block"] in PART:
-        st.plain(f"Erasing part {PART[kw['block']]} of 3.")
+      st.plain(f"Erasing part {prog['erase']} of {prog['n_erase']}.")
     elif kind == "erased":
       st.step(f"erase{prog['erase']}", "done")
       st.block(kw["block"], state="erased")
@@ -932,8 +942,8 @@ def _on_event(ctx: Ctx, j: dict, direction: str = "flash"):
       st.step(f"verify{prog['write']}", "done" if ok else "fail")
       if ok and prog["write"] >= prog["n_write"]:
         st.step("whole", "run")
-      if kw["block"] in PART:
-        st.plain(f"Part {PART[kw['block']]} of 3 written and checked." if ok else f"Part {PART[kw['block']]} of 3 failed its check.")
+      part = f"Part {prog['write']} of {prog['n_write']}"
+      st.plain(f"{part} written and checked." if ok else f"{part} failed its check.")
   on_event.planned = planned
   return on_event
 
@@ -1152,7 +1162,7 @@ def release_writ(ctx: Ctx) -> dict:
 
 def repair_changed(ctx: Ctx, recovered: bool = False) -> dict:
   """A later erase was refused (lock bit): CRC all nine entries against the unit's own dump, refuse if anything
-  outside 0x30000-0x5FFFF differs, then rewrite only the kit blocks that differ (0x50000 always)."""
+  outside the known patch blocks differs, then rewrite only the kit blocks that differ (0x50000 always)."""
   _check_gates(ctx, VOLTAGE_ERASE_MV)
   st = ctx.status
   ident = identify(ctx)
@@ -1176,11 +1186,15 @@ def repair_changed(ctx: Ctx, recovered: bool = False) -> dict:
         cands.append(("old release " + os.path.basename(old[0]), P.apply(old[1], stock_img)))
       except P.PatchError:
         pass
+  blocks = KIT_BLOCKS
+  target, _ = usable_patch(ctx.patches, STOCK_SHA256, hardware=True)
+  if target and target[1]["result_sha256"] in (j0.get("source_sha256"), j0.get("target_sha256")):
+    blocks = (V61_MONITOR_BLOCK,) + blocks
   pick = None
   for name, img in cands:
     c = crc_entries(ctx, img)
-    outside = [e for e, (g, w) in c.items() if e not in KIT_BLOCKS and g != w]
-    changed = [e for e in KIT_BLOCKS if c[e][0] != c[e][1]]
+    outside = [e for e, (g, w) in c.items() if e not in blocks and g != w]
+    changed = [e for e in blocks if c[e][0] != c[e][1]]
     if outside or not changed:
       continue
     if {a for a, _ in changed} <= erasable:
@@ -1203,7 +1217,8 @@ def repair_changed(ctx: Ctx, recovered: bool = False) -> dict:
        "ts": time.strftime("%Y%m%d-%H%M%S")}
   ctx.store.set_journal(j)
   ctx.set_lock(True)
-  st.steps(flash_steps("restore"))
+  count = len(set(changed) | {V.GUARD})
+  st.steps(flash_steps("restore", count, count))
   for k in ("held", "backup", "image"):
     st.step(k, "done")
   st.step("unlock", "run")

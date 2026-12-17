@@ -27,8 +27,8 @@ from openpilot.sunnypilot.system.eps_flash.session import STOCK_F188, load_relea
 
 TITLES = {
   "backup": "back up",
-  "install": "install V6",
-  "update": "update to V6",
+  "install": "install V6.1",
+  "update": "update to V6.1",
   "finish": "finish install",
   "restore_stock": "restore stock",
   "stop": "stop",
@@ -37,7 +37,7 @@ TITLES = {
 ACTIONS = tuple(TITLES)
 
 # the one confirmation of an erasing action: the mici slider
-BENCH_CONFIRM = "V6 bench only"
+BENCH_CONFIRM = "V6.1 bench only"
 SLIDER = {"install": BENCH_CONFIRM, "update": BENCH_CONFIRM, "restore_stock": "slide to restore", "finish": BENCH_CONFIRM}
 
 LINE_MAX = 26      # characters on one line of a mici card at its font; longer text drops words, never shrinks
@@ -147,6 +147,8 @@ def angle_line(st: dict) -> str:
     to = o.get("update_to")
     to = release_name(patch.get("result_sha256"), to) or (f"{to:02X}" if isinstance(to, int) else None)
     if patch.get("test_only") and re.match(r"V\d", patch.get("name") or ""):
+      if i.get("test_only"):
+        line = line.removesuffix(" (test only)")
       return short(f"{line} to {patch['name']}")
     line = short(f"{line}, update to {to}" if to else f"{line}, update available")
   return line
@@ -422,7 +424,7 @@ def guide(st: dict | None) -> Card | None:
   gates = st.get("gates_erase") or []
   if gates:
     return Card("install", _step(4), None, gate_text(gates, parts=1), "warn")
-  return Card("install", _step(4), None, "Tap install. About 1 min.")
+  return Card("install", _step(4), None, "Tap install. Keep the simulator powered.")
 
 
 def _rest_unknown(st: dict, car: dict) -> bool:
@@ -470,7 +472,7 @@ def _angle_update(st: dict) -> Card | None:
   if _rest_unknown(st, car):
     return Card("update", line, None, _parked(car, "update"))
   rest = rest_card(st, car, steps=False)
-  return rest._replace(sub=line) if rest is not None else Card("angle firmware", line, None, "Tap update. About 1 min.")
+  return rest._replace(sub=line) if rest is not None else Card("angle firmware", line, None, "Tap update. Keep the simulator powered.")
 
 
 def not_ready_card(st: dict) -> Card | None:

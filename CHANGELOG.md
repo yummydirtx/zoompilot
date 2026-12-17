@@ -1,3 +1,10 @@
+EPS V6.1 simulator bench
+========================
+* The Mazda receiver, Panda and the on-device flasher now target test-only V6.1.
+* The torque bar uses the V6.1 angle table during active steering. Logs include the ceiling and calibrated slew.
+* The flasher recognizes V6 as an update source and accounts for the extra monitor block during recovery.
+* Keep this branch on an isolated simulator. The device cannot distinguish the simulator from a vehicle.
+
 EPS V6 simulator bench
 ======================
 * The Mazda receiver, Panda and the EPS firmware page now use the same test-only V6 image.

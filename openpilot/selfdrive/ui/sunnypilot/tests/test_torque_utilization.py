@@ -28,9 +28,10 @@ def _rail(v_ego):
   return float(np.interp(v_ego, *get_steer_rail_schedule(MAZDA)))
 
 
-def _utilization(monkeypatch, CP, torque, v_ego, lateral_state='torqueState'):
+def _utilization(monkeypatch, CP, torque, v_ego, lateral_state='torqueState', angle_limit=0.):
   monkeypatch.setattr(ui_state, '_steer_rail_schedule', get_steer_rail_schedule(CP))
   monkeypatch.setattr(ui_state, 'sm', {
+    'carStateSP': SimpleNamespace(zoompilot=SimpleNamespace(angleEps=SimpleNamespace(torqueLimit=angle_limit))),
     'controlsState': SimpleNamespace(lateralControlState=SimpleNamespace(which=lambda: lateral_state)),
     'carOutput': SimpleNamespace(actuatorsOutput=SimpleNamespace(torque=torque)),
     'carState': SimpleNamespace(vEgo=v_ego),
@@ -50,6 +51,11 @@ class TestTorqueUtilization:
 
   def test_no_ceiling_is_applied_torque(self, monkeypatch):
     assert _utilization(monkeypatch, structs.CarParams(brand='toyota'), 0.6, 20.0) == 0.6
+
+  def test_angle_ceiling_can_exceed_torque_scale(self, monkeypatch):
+    rail = 2241 * (0x1718 * 4 / 32768) / 1200
+    assert rail > 1.
+    assert _utilization(monkeypatch, MAZDA_ANGLE, -rail / 2, 2., 'angleState', rail) == pytest.approx(-0.5)
 
   def test_torque_bar_reads_it(self, monkeypatch):
     _utilization(monkeypatch, MAZDA, _rail(19.69), 19.69)

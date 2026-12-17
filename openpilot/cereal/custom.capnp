@@ -680,6 +680,9 @@ struct CarStateZP @0xc879af11c43cb400 {
     # until the first one
     firmwareBuild @7 :UInt8;
     firmwareCalId @8 :UInt16;
+    # V6.1 in active angle steering only. Both fields are zero without fresh, matching EPS feedback.
+    torqueLimit @9 :Float32;  # table ceiling on the same scale as carOutput.actuatorsOutput.torque
+    torqueSlewQ10 @10 :UInt16;  # calibrated output units per 4 ms tick, multiplied by 1024
 
     # opendbc angle.Cause, mapped by name (card_ext.py); a cause this schema does not name yet
     # (a later EPS revision) is logged as other; the EPS's own code is in epsReason either way
