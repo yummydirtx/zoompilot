@@ -737,6 +737,20 @@ def wait(d, s=3.0):
 
 
 class TestDaemon:
+  def test_bundled_v6_offer_follows_the_transport(self, tmp_path, monkeypatch):
+    d, _ = daemon(tmp_path, monkeypatch)
+    d.patch_dirs = S.PATCH_DIRS[:1]
+    d.store().add_backup({"ts": "test", "code_sha256": S.STOCK_SHA256, "code_ok": True})
+    prev = next(r for r in S.load_releases() if r["name"] == "V5.1")
+    d.identity = {**APP_M1, **prev}
+    preview = d.snapshot()
+    assert preview["offers"]["update"] and preview["offers"]["patch"]["test_only"]
+    assert view.angle_line(preview) == "V5.1 to V6 (test only)"
+    d.transport_factory = d._cereal_transport
+    assert not d.snapshot()["offers"]["update"]
+    d.identity = APP_STOCK
+    assert d.snapshot()["offers"]["patch"]["name"] == "V5.1"
+
   def test_command_runs_once_per_id_and_session_param_brackets_it(self, tmp_path, monkeypatch):
     d, params = daemon(tmp_path, monkeypatch)
     seen = []
@@ -950,7 +964,7 @@ class TestPassiveRead:
     _no_programming(monkeypatch)
     monkeypatch.setattr(S, "identify", lambda ctx, listen_s=0.0: dict(ident))
     monkeypatch.setattr(S, "load_releases", lambda path=S.RELEASES: [ANGLE_RELEASE])
-    got = S.identify_known(SimpleNamespace(store=SimpleNamespace(journal=lambda: None)))
+    got = S.identify_known(SimpleNamespace(hardware=True, store=SimpleNamespace(journal=lambda: None)))
     assert got["recognized"] is recognized and got["verified"] is False
     st = {"identity": got, "gates_erase": [], "gates_backup": [], "offers": {"restore": True}}
     assert view.firmware(st) == ("angle" if recognized else "unknown")
@@ -978,7 +992,7 @@ class TestPassiveRead:
     monkeypatch.setattr(S, "identify", lambda ctx, listen_s=0.0: {"where": "app", "f188": "KSD5+3210X+C+00",
                                                                   "modified": True})
     monkeypatch.setattr(S, "load_releases", lambda path=S.RELEASES: [ANGLE_RELEASE])
-    got = S.identify_known(SimpleNamespace(store=SimpleNamespace(journal=lambda: journal)))
+    got = S.identify_known(SimpleNamespace(hardware=True, store=SimpleNamespace(journal=lambda: journal)))
     assert got["recognized"] is recognized and got["verified"] is False
     st = {"identity": got, "gates_erase": [], "gates_backup": [], "offers": {"restore": True}}
     assert view.firmware(st) == ("angle" if recognized else "unknown")

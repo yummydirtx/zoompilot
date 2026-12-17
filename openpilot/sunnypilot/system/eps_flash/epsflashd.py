@@ -735,7 +735,9 @@ class Daemon:
     ident = self.identity
     if ident is None and d["interrupted"]:
       ident = {"where": "boot", "f188": None, "assumed": True}
-    d["offers"] = S.offers(ident, store, patches, hardware=True) if not busy else {}
+    # Only an explicitly simulated transport factory can preview a test patch. The actual transport is checked again in Ctx.
+    hardware = getattr(self.transport_factory, "hardware", True) is not False
+    d["offers"] = S.offers(ident, store, patches, hardware) if not busy else {}
     b = store.backups()
     d["backup"] = b[-1] if b else None
     d["backups"] = len(b)

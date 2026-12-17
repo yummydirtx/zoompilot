@@ -290,7 +290,9 @@ class Ctx:
     self.tr = transport
     self.store = store
     self.status = status
-    self.patches = patches
+    # Recovery and readback also use this list directly. Keep test images out of hardware sessions throughout.
+    self.hardware = getattr(transport, "hardware", True) is not False
+    self.patches = [(path, p) for path, p in patches if not self.hardware or not p["test_only"]]
     self.gates = gates
     self.confirm = confirm
     self.cancelled = cancelled
@@ -440,12 +442,18 @@ def identify_known(ctx: Ctx, listen_s: float = 1.0) -> dict:
     ident["verified"] = False
     ident["recognized"] = False
     releases = load_releases()
-    for r in releases:
-      if (r.get("result_f188") == ident.get("f188") and r.get("build") == ident.get("build")
-          and r.get("cal_id") == ident.get("cal_id")):
-        ident.update(recognized=True, recognized_by="ident", image=r.get("name"), result_sha256=r.get("result_sha256"))
-        break
+    # A simulated unit can also report the selected test image. Never add it to the release manifest.
+    if not ctx.hardware:
+      candidate, _ = usable_patch(ctx.patches, STOCK_SHA256, hardware=False)
+      if candidate and candidate[1]["test_only"] and {"build", "cal_id"} <= candidate[1].keys():
+        releases.append({**P.release_entry(candidate[1]), "test_only": True})
+    if "build" in ident or "cal_id" in ident:
+      # Never let a stale journal override a different build or calibration heard on the bus.
+      by = "ident"
+      r = next((r for r in releases if r.get("build") == ident.get("build") and r.get("cal_id") == ident.get("cal_id")
+                and r.get("result_f188") == ident.get("f188")), None)
     else:
+      by = "journal"
       # what the last operation left: the target it finished, or, stopped before any erase, the source it had
       # checked (all nine entries) and left untouched
       j = ctx.store.journal() or {}
@@ -455,9 +463,11 @@ def identify_known(ctx: Ctx, listen_s: float = 1.0) -> dict:
       elif j.get("phase") == "aborted before erase" and not j.get("erased_blocks"):
         held = j.get("source_sha256")
       r = next((r for r in releases if held is not None and r.get("result_sha256") == held), None)
-      if r is not None and r.get("result_f188") == ident.get("f188"):
-        ident.update(recognized=True, recognized_by="journal", image=r.get("name"), result_sha256=r.get("result_sha256"),
-                     build=r.get("build"), cal_id=r.get("cal_id"))
+    if r is not None and r.get("result_f188") == ident.get("f188"):
+      ident.update(recognized=True, recognized_by=by, image=r.get("name"), result_sha256=r.get("result_sha256"),
+                   build=r.get("build"), cal_id=r.get("cal_id"))
+      if r.get("test_only"):
+        ident["test_only"] = True
   return ident
 
 
@@ -703,14 +713,13 @@ def plan_images(ctx: Ctx, direction: str, old_sha: str | None = None) -> tuple[b
   if own is None:
     raise Abort("no dump of this unit: back up first")
   own_img = ctx.store.read_dump(own)
-  hw = getattr(ctx.tr, "hardware", True)
   if direction == "update":
     if own["code_sha256"] != STOCK_SHA256:
       raise Abort("this unit's dump is not the stock image: no update")
     old = patch_by_result(ctx.patches, old_sha)
     if old is None:
       raise Abort("the EPS holds neither stock nor a known release: no update")
-    cand, why = usable_patch(ctx.patches, STOCK_SHA256, hw)
+    cand, why = usable_patch(ctx.patches, STOCK_SHA256, ctx.hardware)
     if cand is None:
       raise Abort(why)
     if cand[1]["result_sha256"] == old_sha:
@@ -723,7 +732,7 @@ def plan_images(ctx: Ctx, direction: str, old_sha: str | None = None) -> tuple[b
   if direction == "flash":
     if own["code_sha256"] != STOCK_SHA256:
       raise Abort("this unit's dump is not the stock image: never flashed")
-    cand, why = usable_patch(ctx.patches, STOCK_SHA256, hw)
+    cand, why = usable_patch(ctx.patches, STOCK_SHA256, ctx.hardware)
     if cand is None:
       raise Abort(why)
     path, p = cand

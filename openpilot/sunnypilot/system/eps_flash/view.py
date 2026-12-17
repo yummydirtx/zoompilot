@@ -140,12 +140,14 @@ def angle_line(st: dict) -> str:
   """'V5, update to V5.1': the release the unit holds, and the newer one offered."""
   i = _ident(st)
   o = st.get("offers") or {}
-  now = release_name(i.get("result_sha256"), i.get("build"))
+  now = i.get("image") if i.get("test_only") else release_name(i.get("result_sha256"), i.get("build"))
   line = now or (f"build {i['build']:02X}" if isinstance(i.get("build"), int) else short(i.get("image") or ""))
   if o.get("update"):
     patch = o.get("patch") or {}
     to = o.get("update_to")
     to = release_name(patch.get("result_sha256"), to) or (f"{to:02X}" if isinstance(to, int) else None)
+    if patch.get("test_only") and re.match(r"V\d", patch.get("name") or ""):
+      return short(f"{line} to {patch['name']}")
     line = short(f"{line}, update to {to}" if to else f"{line}, update available")
   return line
 

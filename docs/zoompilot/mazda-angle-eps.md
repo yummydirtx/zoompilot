@@ -1,7 +1,52 @@
 # Mazda angle EPS: the openpilot side
 
-Status: written and unit-tested only. Nothing here has run on a car, a comma device or a CAN bus,
-and the EPS firmware it talks to is research firmware that has never been on a car.
+## V6 simulation
+
+This fork bundles a **test-only** patch generated from `eps-cfw` commit
+`6e9dc1395343768e87e1cb1ee4d76f22524a9d54`. It uses the initial nine-entry angle torque table,
+calibration format 13 and `cal_target_r9b`. The patch contains only changed bytes and hashes.
+The stock backup and complete firmware image stay local.
+
+| Target | Build | CAL_ID | Telemetry layout |
+| --- | --- | --- | --- |
+| V6 simulation | `0x14` | `0x205E` | 5 |
+| V5.1 device release | `0x13` | `0xFA90` | 5 |
+| Existing V4 compatibility | `0x11` | `0x13B7` | 4 |
+
+`SIMULATION=1` selects the V6 pair in the Mazda receiver and the host test build of the Panda
+safety library. Each configuration accepts only its own layout 5 pair and the layout 4 V4 pair.
+V5 remains rejected. The simulation uses the existing delay settings. V6 has no measured
+vehicle delay or release approval.
+
+The EPS flasher selects V6 only for an emulator transport declaring `hardware = False`.
+The simulation environment variable cannot change a hardware transport. Device installs
+and updates still target V5.1, and V6 is absent from `releases.json`.
+
+### Verify from the ZoomPilot root
+
+Use the pinned opendbc checkout and the project's Python test environment.
+
+```sh
+git submodule update --init opendbc_repo
+export PYTHONPATH="$PWD/opendbc_repo:$PWD"
+python -m pytest -q openpilot/sunnypilot/system/eps_flash/tests/test_eps_v6.py
+SIMULATION=1 python -m pytest -q openpilot/sunnypilot/system/eps_flash/tests/test_eps_v6.py
+SIMULATION=1 python -m pytest -q opendbc_repo/opendbc/car/mazda/tests/test_mazda_angle*.py \
+  opendbc_repo/opendbc/safety/tests/test_mazda_angle.py
+```
+
+The first two commands that run pytest use a captured IDENT frame. Set `EPS_STOCK_IMAGE` to
+your KSD5 stock backup to exercise install, V5.1 update and restore in memory. The expected
+V6 SHA-256 is `072c7b80788cf77c7c05e6187b4bbee99a916c31de3d55bbe179c4b7f94ab9a0`.
+
+To check live output from the compiled code, also set `EPS_SPEC_DIR` to the V6 checkout's
+`spec30` directory and `SH2A_EMU` to the `sh2a_emu` directory from
+[sh2a-eps-emu at ead92b4](https://github.com/zoompilot/sh2a-eps-emu/tree/ead92b40f6608632ed494ff21fa73af6e35a50b0).
+Rerun the first two pytest commands. The test feeds the emulated hook's telemetry into
+the Mazda receiver and checks acceptance in simulation and refusal in the device configuration.
+It needs no vehicle or CAN adapter.
+
+## Upstream angle controller
 
 The car side (detection, the 0x243 angle frame, the telemetry interlock, the reference check, the
 panda rules) lives in opendbc: `opendbc/car/mazda/angle.py` and `docs/mazda-eps-angle-m1.md` there.

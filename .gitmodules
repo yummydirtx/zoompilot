@@ -1,11 +1,10 @@
-# Use the zoompilot opendbc fork. Changes to this file make submodule sync refresh
-# legacy URLs.
+# Pin the matching Mazda V6 simulation support in opendbc.
 [submodule "panda"]
   path = panda
   url = https://github.com/zoompilot/panda.git
 [submodule "opendbc"]
   path = opendbc_repo
-  url = https://github.com/zoompilot/opendbc.git
+  url = https://github.com/yummydirtx/opendbc.git
 [submodule "jetlink"]
   path = jetlink_repo
   url = https://github.com/zoompilot/jetlink.git
