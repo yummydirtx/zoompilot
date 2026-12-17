@@ -11,8 +11,8 @@ checks the result before anything is flashed.
 
   python -m openpilot.sunnypilot.system.eps_flash.patch STOCK.bin RESULT.bin OUT.json [--for-car]
 
-A patch made from a TEST-ONLY image, or without --for-car, is marked test_only, and the flasher
-refuses to send a test-only patch to a real EPS.
+A patch made from a TEST-ONLY image, or without --for-car, is marked test_only. This simulator fork
+pins one such patch for the Panda bench in session.py. Never connect this build to a vehicle.
 """
 import argparse
 import hashlib

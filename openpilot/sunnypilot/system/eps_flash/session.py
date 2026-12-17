@@ -56,6 +56,11 @@ STOCK_F188 = "KSD5-3210X-C-00"
 BOOT_F188 = "KJ01-3210X-A-00"
 MAX_CYCLES = 90
 
+# This fork is for a Panda/CAN simulator bench. The bus cannot distinguish it from a vehicle.
+# Pin the entire test patch (including metadata and runs). P.apply also verifies both image hashes.
+BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_14_r9b_test.json")
+BENCH_PATCH_SHA256 = "8b8004b33b2b6fa410bc19880ac604600478fdff1bc91f3c6267907e439fa466"
+
 # Car battery as pandaStates.voltage reads it, minimum over the last 10 s. This car's segment starts in
 # device_data (40 segments, 32 starting with the engine off, read 2026-12-06): engine off, ignition on reads
 # 11.84-12.45 V before cranking (median 12.12 V), cranking dips to 8.8-10.2 V, and with the engine running the
@@ -281,6 +286,18 @@ class Status:
       self._f = None
 
 
+def bench_v6(path: str, p: dict) -> bool:
+  return (path == BENCH_PATCH and p["test_only"] and
+          sha256(json.dumps(p, sort_keys=True, separators=(",", ":")).encode()) == BENCH_PATCH_SHA256)
+
+
+def session_patches(patches: list, hardware: bool) -> list:
+  # Keep the older releases available as sources for verification, updates and recovery.
+  if not hardware:
+    return patches
+  return [(path, p) for path, p in patches if bench_v6(path, p) or (path != BENCH_PATCH and not p["test_only"])]
+
+
 class Ctx:
   """What an action needs. gates(min_mv) -> list of unmet conditions; confirm(summary) -> bool (blocks up
   the daemon answers True: the page slider was the confirmation); cancelled() -> bool; set_lock(bool) persists the angle-mode lockout."""
@@ -290,9 +307,8 @@ class Ctx:
     self.tr = transport
     self.store = store
     self.status = status
-    # Recovery and readback also use this list directly. Keep test images out of hardware sessions throughout.
     self.hardware = getattr(transport, "hardware", True) is not False
-    self.patches = [(path, p) for path, p in patches if not self.hardware or not p["test_only"]]
+    self.patches = session_patches(patches, self.hardware)
     self.gates = gates
     self.confirm = confirm
     self.cancelled = cancelled
@@ -318,11 +334,12 @@ def _build(p: dict) -> int:
 
 
 def usable_patch(patches, stock_sha: str, hardware: bool):
-  """The newest patch for this stock image (highest build): what Install and Update write. Test-only patches never
-  go to a hardware transport. Two patches with the same newest build are refused."""
+  """The device always targets the bundled V6 bench image. Offline rehearsals can supply their own patches."""
   cands = [(path, p) for path, p in patches if p["stock_sha256"] == stock_sha]
   if hardware:
-    cands = [(path, p) for path, p in cands if not p["test_only"]]
+    cands = [(path, p) for path, p in cands if bench_v6(path, p)]
+    if not cands:
+      return None, "V6 bench patch missing or changed"
   if not cands:
     return None, "no patch for this image"
   top = max(_build(p) for _, p in cands)
@@ -430,23 +447,22 @@ def refusal_context(ctx: Ctx) -> dict:
 
 def identify_known(ctx: Ctx, listen_s: float = 1.0) -> dict:
   """What the page reads: identify() only, no programming session, no key, no driver. A modified application is
-  "recognized" when its F188 and the build and calibration it broadcasts (0x6B3 IDENT) match a released image.
+  "recognized" when its F188 and the build and calibration it broadcasts (0x6B3 IDENT) match a release or the selected test image.
   That is a claim the unit makes, not a check of its flash: every action that writes checks all nine entries
   itself before it erases (identify_full, the kit's pre-flight).
   The EPS sends 0x6B3 only while openpilot steers it in angle mode, so parked it is silent (a tester's car,
   2026-12-07: "Unknown firmware" after a good install, and no Restore offered). Without IDENT, a modified application
   is recognized by this unit's own journal: the last flash or update finished (its whole-flash check passed) with a
-  released image whose F188 the unit reports now."""
+  known image whose F188 the unit reports now."""
   ident = identify(ctx, listen_s)
   if ident["where"] == "app" and ident.get("modified"):
     ident["verified"] = False
     ident["recognized"] = False
     releases = load_releases()
-    # A simulated unit can also report the selected test image. Never add it to the release manifest.
-    if not ctx.hardware:
-      candidate, _ = usable_patch(ctx.patches, STOCK_SHA256, hardware=False)
-      if candidate and candidate[1]["test_only"] and {"build", "cal_id"} <= candidate[1].keys():
-        releases.append({**P.release_entry(candidate[1]), "test_only": True})
+    # Recognize the selected test image without marking it as a release.
+    candidate, _ = usable_patch(ctx.patches, STOCK_SHA256, ctx.hardware)
+    if candidate and candidate[1]["test_only"] and {"build", "cal_id"} <= candidate[1].keys():
+      releases.append({**P.release_entry(candidate[1]), "test_only": True})
     if "build" in ident or "cal_id" in ident:
       # Never let a stale journal override a different build or calibration heard on the bus.
       by = "ident"
@@ -498,6 +514,7 @@ def offers(identity: dict | None, store: Store, patches: list, hardware: bool) -
   """Which actions the page offers, and why the others are not. Pure: no CAN."""
   out = {"backup": False, "flash": False, "update": False, "restore": False, "resume": False, "release": False,
          "repair": False, "why": {}}
+  patches = session_patches(patches, hardware)
   backups = store.backups()
   rs = result_shas(patches)
   restore_e = store.restore_entry(rs)
@@ -524,6 +541,11 @@ def offers(identity: dict | None, store: Store, patches: list, hardware: bool) -
     out["resume"] = bool(j) and restore_e is not None
     if not out["resume"]:
       out["why"]["resume"] = "no journal of an earlier flash, or no own dump"
+    elif hardware and j.get("direction") in ("flash", "update"):
+      target, why = usable_patch(patches, STOCK_SHA256, hardware)
+      if target is None or target[1]["result_sha256"] != j.get("target_sha256"):
+        out["resume"] = False
+        out["why"]["resume"] = why or "the interrupted operation targeted another image"
     out["restore"] = restore_e is not None
     if not out["restore"]:
       out["why"]["restore"] = "no dump of this unit to restore"
@@ -553,7 +575,7 @@ def offers(identity: dict | None, store: Store, patches: list, hardware: bool) -
     elif cand is None:
       out["why"]["update"] = why
     elif cand[1]["result_sha256"] == identity.get("result_sha256"):
-      out["why"]["update"] = "already the newest release"
+      out["why"]["update"] = "already the selected image"
     else:
       out["update"] = True
       out["update_to"] = cand[1].get("build")
@@ -723,7 +745,7 @@ def plan_images(ctx: Ctx, direction: str, old_sha: str | None = None) -> tuple[b
     if cand is None:
       raise Abort(why)
     if cand[1]["result_sha256"] == old_sha:
-      raise Abort("the EPS already holds the newest release")
+      raise Abort("the EPS already holds the selected image")
     try:
       src, tgt = P.apply(old[1], own_img), P.apply(cand[1], own_img)
     except P.PatchError as e:
@@ -810,6 +832,11 @@ def run_flash(ctx: Ctx, direction: str, resume: bool = False, recovered: bool = 
   if resume and not recovered and ident.get("d100") not in (1, None):
     raise Abort("the EPS is still in an earlier programming session: switch the ignition off, wait 10 s, " +
                 "switch it on again, then Resume")
+  # Changing branches in the middle of a write must never retarget Finish to V6.
+  if ctx.hardware and resume and direction in ("flash", "update"):
+    journal = ctx.store.journal() or {}
+    if journal.get("direction") != direction or journal.get("target_sha256") != sha256(tgt):
+      raise Abort("the interrupted operation did not target this image")
   allow_resume = resume or direction == "restore"
   app_vbf = V.build_app_vbf(src, tgt)
   drv, guard = drivers()
@@ -1077,6 +1104,8 @@ def identify_full(ctx: Ctx, listen_s: float = 0.0) -> dict:
       if not verify_image(ctx, img, name):
         meta = {**p, **{k: v for k, v in rel.get(p["result_sha256"], {}).items() if v is not None}}
         ident.update(verified=True, image=name, result_sha256=p["result_sha256"])
+        if p["test_only"]:
+          ident.update(test_only=True, image=p["name"])
         for k in ("build", "cal_id"):
           if meta.get(k) is not None:
             ident[k] = meta[k]

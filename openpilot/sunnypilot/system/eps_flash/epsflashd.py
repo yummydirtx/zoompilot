@@ -735,7 +735,7 @@ class Daemon:
     ident = self.identity
     if ident is None and d["interrupted"]:
       ident = {"where": "boot", "f188": None, "assumed": True}
-    # Only an explicitly simulated transport factory can preview a test patch. The actual transport is checked again in Ctx.
+    # Preview the same patch policy the worker applies to the transport in Ctx.
     hardware = getattr(self.transport_factory, "hardware", True) is not False
     d["offers"] = S.offers(ident, store, patches, hardware) if not busy else {}
     b = store.backups()

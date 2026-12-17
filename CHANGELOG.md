@@ -1,3 +1,9 @@
+EPS V6 simulator bench
+======================
+* The Mazda receiver, Panda and the EPS firmware page now use the same test-only V6 image.
+* Use this branch only on an isolated simulator. The CAN harness also works on a vehicle.
+* Install and update require the bundled V6 patch. Finish checks the original target before resuming.
+
 zoompilot v2026.12.15
 =====================
 * Mazda alpha longitudinal

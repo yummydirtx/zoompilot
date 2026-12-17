@@ -110,7 +110,7 @@ class TestOffers:
     o = S.offers(APP_STOCK, store_with_backup(tmp_path, stock), [("p", P.make(stock, m1, "x"))], hardware=False)
     assert o["flash"] and not o["restore"] and o["patch"]["result_sha256"] == P.sha256(m1)
 
-  def test_test_only_patch_never_offered_on_hardware(self, tmp_path, stock, m1):
+  def test_arbitrary_test_patch_never_offered_on_hardware(self, tmp_path, stock, m1):
     o = S.offers(APP_STOCK, store_with_backup(tmp_path, stock), [("p", P.make(stock, m1, "TEST-ONLY"))], hardware=True)
     assert not o["flash"]
 
@@ -199,7 +199,7 @@ class TestUpdate:
   def test_the_newest_release_offers_restore_only(self, tmp_path, stock, m1, m1b):
     pl = two_releases(stock, m1, m1b)
     o = S.offers(self.held(pl[1][1]), store_with_backup(tmp_path, stock), pl, hardware=False)
-    assert not o["update"] and o["why"]["update"] == "already the newest release" and o["restore"]
+    assert not o["update"] and o["why"]["update"] == "already the selected image" and o["restore"]
 
   def test_refused_without_a_stock_backup_or_for_an_unknown_image(self, tmp_path, stock, m1, m1b):
     pl = two_releases(stock, m1, m1b)
@@ -219,7 +219,7 @@ class TestUpdate:
     assert blocks == [0x40000]          # plus 0x50000, which the flasher always erases first and writes last
     with pytest.raises(S.Abort, match="neither stock nor a known release"):
       S.plan_images(ctx, "update", "f" * 64)
-    with pytest.raises(S.Abort, match="already holds the newest"):
+    with pytest.raises(S.Abort, match="already holds the selected image"):
       S.plan_images(ctx, "update", pl[1][1]["result_sha256"])
     assert V is not None
 
@@ -265,7 +265,7 @@ class TestReleases:
     assert {p["result_sha256"] for _, p in shipped if not p["test_only"]} <= listed, "a car patch is not in releases.json"
 
   def test_a_release_and_its_patch_share_a_name(self):
-    # the name is what the flasher shows and what the onroad alert asks for (selfdrived events_zp EPS_UPDATE_TEXT: "V5.1")
+    # The flasher uses these names for previously released images.
     patches = {p["result_sha256"]: p["name"] for _, p in S.load_patches(S.PATCH_DIRS[:1])}
     releases = S.load_releases()
     assert all(r["name"] == patches[r["result_sha256"]] for r in releases)
@@ -737,7 +737,7 @@ def wait(d, s=3.0):
 
 
 class TestDaemon:
-  def test_bundled_v6_offer_follows_the_transport(self, tmp_path, monkeypatch):
+  def test_bundled_v6_offer_on_default_device_transport(self, tmp_path, monkeypatch):
     d, _ = daemon(tmp_path, monkeypatch)
     d.patch_dirs = S.PATCH_DIRS[:1]
     d.store().add_backup({"ts": "test", "code_sha256": S.STOCK_SHA256, "code_ok": True})
@@ -747,9 +747,28 @@ class TestDaemon:
     assert preview["offers"]["update"] and preview["offers"]["patch"]["test_only"]
     assert view.angle_line(preview) == "V5.1 to V6 (test only)"
     d.transport_factory = d._cereal_transport
-    assert not d.snapshot()["offers"]["update"]
+    assert d.snapshot()["offers"] == preview["offers"]
     d.identity = APP_STOCK
-    assert d.snapshot()["offers"]["patch"]["name"] == "V5.1"
+    install = d.snapshot()["offers"]
+    assert install["flash"] and install["patch"]["name"] == "V6 (test only)"
+    assert install["patch"]["result_sha256"] == preview["offers"]["patch"]["result_sha256"]
+    assert all(view.SLIDER[action] == "V6 bench only" for action in ("install", "update", "finish"))
+
+  def test_default_device_worker_recognizes_v6_on_can(self, tmp_path, monkeypatch):
+    # Keep the daemon's normal transport and frame parser. Replace only the connection to pandad and the DID reply.
+    frames = iter([(0x6B3, bytes.fromhex("5000000014205e64"))])
+    monkeypatch.setattr(canio.CerealTransport, "__init__", lambda self: None)
+    monkeypatch.setattr(canio.CerealTransport, "recv", lambda self, timeout: next(frames, None))
+    monkeypatch.setattr(U.Uds, "request", lambda self, *args, **kw: bytes.fromhex("62f188") + APP_M1["f188"].encode())
+    params = FakeParams({"CarParamsPersistent": car_params_bytes()})
+    d = epsflashd.Daemon(params=params, sm=FakeSM(), store_root=str(tmp_path), patch_dirs=S.PATCH_DIRS[:1])
+    d.store().add_backup({"ts": "test", "code_sha256": S.STOCK_SHA256, "code_ok": True})
+    d.handle({"cmd": "identify"})
+    wait(d)
+    st = d.snapshot()
+    assert d.result["ok"] and st["identity"]["recognized_by"] == "ident"
+    assert view.angle_line(st) == "V6 (test only)"
+    assert st["offers"]["restore"] and not st["offers"]["update"]
 
   def test_command_runs_once_per_id_and_session_param_brackets_it(self, tmp_path, monkeypatch):
     d, params = daemon(tmp_path, monkeypatch)
@@ -964,7 +983,7 @@ class TestPassiveRead:
     _no_programming(monkeypatch)
     monkeypatch.setattr(S, "identify", lambda ctx, listen_s=0.0: dict(ident))
     monkeypatch.setattr(S, "load_releases", lambda path=S.RELEASES: [ANGLE_RELEASE])
-    got = S.identify_known(SimpleNamespace(hardware=True, store=SimpleNamespace(journal=lambda: None)))
+    got = S.identify_known(SimpleNamespace(hardware=True, patches=[], store=SimpleNamespace(journal=lambda: None)))
     assert got["recognized"] is recognized and got["verified"] is False
     st = {"identity": got, "gates_erase": [], "gates_backup": [], "offers": {"restore": True}}
     assert view.firmware(st) == ("angle" if recognized else "unknown")
@@ -992,7 +1011,7 @@ class TestPassiveRead:
     monkeypatch.setattr(S, "identify", lambda ctx, listen_s=0.0: {"where": "app", "f188": "KSD5+3210X+C+00",
                                                                   "modified": True})
     monkeypatch.setattr(S, "load_releases", lambda path=S.RELEASES: [ANGLE_RELEASE])
-    got = S.identify_known(SimpleNamespace(hardware=True, store=SimpleNamespace(journal=lambda: journal)))
+    got = S.identify_known(SimpleNamespace(hardware=True, patches=[], store=SimpleNamespace(journal=lambda: journal)))
     assert got["recognized"] is recognized and got["verified"] is False
     st = {"identity": got, "gates_erase": [], "gates_backup": [], "offers": {"restore": True}}
     assert view.firmware(st) == ("angle" if recognized else "unknown")

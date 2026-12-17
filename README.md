@@ -1,8 +1,9 @@
 # zoompilot
 
-> **EPS V6 simulation fork** · Based on [zoompilot develop at 48fb2d7](https://github.com/zoompilot/zoompilot/commit/48fb2d753c192d44e64b21d350d03d950307ed6e).
-> The Mazda simulator uses the test-only V6 build with `SIMULATION=1`. The on-device flasher and Panda stay on V5.1.
-> See [V6 setup and verification](docs/zoompilot/mazda-angle-eps.md#v6-simulation) for the offline workflow.
+> **EPS V6 simulator bench only** · Based on [zoompilot develop at 48fb2d7](https://github.com/zoompilot/zoompilot/commit/48fb2d753c192d44e64b21d350d03d950307ed6e).
+> On this fork's `develop` branch, ZoomPilot, Panda and the on-device EPS flasher use test-only V6 by default.
+> **Never connect this build to a vehicle.** It cannot distinguish the simulator from a real EPS on CAN.
+> See [V6 setup and verification](docs/zoompilot/mazda-angle-eps.md#v6-simulation) for the bench workflow.
 
 ## Upstream project
 
@@ -12,9 +13,9 @@ This is what I run on my own 2022 CX-5 every day. There's a nicer tour of all of
 
 <a href="https://zoompilot.ai/screens/mici-demo.mp4"><img src="https://zoompilot.ai/screens/mici-demo.webp" width="100%" alt="zoompilot on the device: the Mazda defaults already on (the Firehose model, torque control, the v2.0 steering tune, speed-dependent self-tune), then turning on ICBM and Smart Cruise"></a>
 
-## Install
+## Upstream install
 
-When your comma device asks for a custom software URL during setup, type:
+The following URL installs the upstream release. For the V6 bench build, use [this fork’s develop branch](https://github.com/yummydirtx/zoompilot/tree/develop).
 
 ```
 zoompilot/main
@@ -64,7 +65,7 @@ Not just the CX-5.
 - **EPS swaps.** Swapped a 2022+ CX-5 steering rack into an older Mazda? We fingerprint the rack by its firmware, not by the car openpilot thinks you're driving, and steer it all the way to a stop.
 - **CX-9.** Supported for all features, but speed-dependent torque will take longer to learn since I only supply seeds for the CX-5. The CX-9 specs are also updated to match Mazda's official figures.
 
-## recommended setup
+## upstream recommended setup
 
 1. Factory-reset the device before you install. A clean device carries no stale settings from a previous fork.
 2. Pick a driving model. I run Firehose. DTRv6 is a favourite and MacroStiff is great at high speed.
