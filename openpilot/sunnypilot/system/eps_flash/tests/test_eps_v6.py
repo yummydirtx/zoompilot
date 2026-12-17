@@ -9,7 +9,8 @@ from opendbc.car.mazda import angle
 from openpilot.sunnypilot.system.eps_flash import canio, patch, session, uds_flash, vbf, view
 
 
-V61_SHA = "08b0206f9ce1022138ea7f0b5b20c75c78d44eb1cf8bdceb9c3ad9ecdd7f72b7"
+V61_SHA = "accdc14316a9092144026828c7dc4a6f453abd6a82129e3f046c078075fa58a7"
+V61_OLD_SHA = "08b0206f9ce1022138ea7f0b5b20c75c78d44eb1cf8bdceb9c3ad9ecdd7f72b7"
 V6_SHA = "072c7b80788cf77c7c05e6187b4bbee99a916c31de3d55bbe179c4b7f94ab9a0"
 
 
@@ -29,12 +30,12 @@ def target(ctx):
 def test_bundled_patch_and_identity(tmp_path):
   v61 = target(context(tmp_path))
   assert v61["test_only"] and v61["result_sha256"] == V61_SHA
-  assert (v61["build"], v61["cal_id"]) == angle.V6_1 == (0x15, 0xAB6A)
+  assert (v61["build"], v61["cal_id"]) == angle.V6_1 == (0x16, 0xAB6A)
   assert v61["result_f188"] == "KSD5+3210X+C+00"
   assert all(r["result_sha256"] != V61_SHA and r["build"] != v61["build"] for r in session.load_releases())
   # First IDENT captured from the compiled hook in STANDBY at 60 km/h.
   fb = angle.AngleFeedback()
-  fb.add_frame(angle.FB_SLOW_ADDR, bytes.fromhex("5000000015ab6acc"))
+  fb.add_frame(angle.FB_SLOW_ADDR, bytes.fromhex("5000000016ab6acb"))
   assert fb.firmware == angle.V6_1 and not fb.permanent_fault
 
 
@@ -44,11 +45,11 @@ def test_v61_recognized_on_device_and_in_emulator(tmp_path, monkeypatch, hardwar
   assert canio.CerealTransport.hardware is True
   assert target(ctx)["result_sha256"] == V61_SHA
   assert V61_SHA in session.result_shas(ctx.patches)
-  ident = {"where": "app", "modified": True, "f188": "KSD5+3210X+C+00", "build": 0x15, "cal_id": 0xAB6A}
+  ident = {"where": "app", "modified": True, "f188": "KSD5+3210X+C+00", "build": 0x16, "cal_id": 0xAB6A}
   monkeypatch.setattr(session, "identify", lambda *args: dict(ident))
   got = session.identify_known(ctx)
   assert got["recognized"] and got["test_only"]
-  assert view.angle_line({"identity": got}) == "V6.1 (test only)"
+  assert view.angle_line({"identity": got}) == "V6.1 fix (test only)"
   ident["cal_id"] ^= 1
   assert not session.identify_known(ctx)["recognized"]
   ctx.store.set_journal({"phase": "done", "direction": "flash", "target_sha256": V61_SHA, "target_f188": ident["f188"]})
@@ -58,40 +59,41 @@ def test_v61_recognized_on_device_and_in_emulator(tmp_path, monkeypatch, hardwar
   assert session.identify_known(ctx)["recognized"]
 
 
-def test_old_v6_is_an_update_source(tmp_path, monkeypatch):
+@pytest.mark.parametrize("source,sha,label", [(angle.V6, V6_SHA, "V6"), (angle.V6_1_OLD, V61_OLD_SHA, "V6.1")])
+def test_old_v6_is_an_update_source(tmp_path, monkeypatch, source, sha, label):
   ctx = context(tmp_path)
   ctx.store.add_backup({"ts": "test", "code_sha256": session.STOCK_SHA256, "code_ok": True})
   ident = {"where": "app", "modified": True, "f188": "KSD5+3210X+C+00"}
-  ctx.store.set_journal({"phase": "done", "direction": "flash", "target_sha256": V6_SHA, "target_f188": ident["f188"]})
+  ctx.store.set_journal({"phase": "done", "direction": "flash", "target_sha256": sha, "target_f188": ident["f188"]})
   monkeypatch.setattr(session, "identify", lambda *args: dict(ident))
   for by in ("journal", "ident"):
     if by == "ident":
-      ident.update(build=0x14, cal_id=0x205E)
+      ident.update(build=source[0], cal_id=source[1])
     got = session.identify_known(ctx)
-    assert got["recognized_by"] == by and got["result_sha256"] == V6_SHA
+    assert got["recognized_by"] == by and got["result_sha256"] == sha
     offers = session.offers(got, ctx.store, ctx.patches, ctx.hardware)
     assert offers["update"] and offers["restore"] and offers["patch"]["result_sha256"] == V61_SHA
-    assert view.angle_line({"identity": got, "offers": offers}) == "V6 to V6.1 (test only)"
+    assert view.angle_line({"identity": got, "offers": offers}) == f"{label} to V6.1 fix (test)"
 
 
 def test_no_device_fallback_or_external_override(tmp_path):
   bundled = session.load_patches(session.PATCH_DIRS[:1])
   path, v61 = session.patch_by_result(bundled, V61_SHA)
   others = [(name, p) for name, p in bundled if name != path]
-  others += [("external.json", v61), ("newer.json", {**v61, "build": 0x16, "test_only": False})]
+  others += [("external.json", v61), ("newer.json", {**v61, "build": 0x17, "test_only": False})]
   assert target(context(tmp_path, patches=bundled + others))["result_sha256"] == V61_SHA
   for change in (None, {"test_only": False}, {"build": 0x13}, {"cal_id": 0}, {"result_sha256": "00" * 32},
                  {"runs": v61["runs"][:-1]}):
     candidates = others if change is None else others + [(path, {**v61, **change})]
     ctx = context(tmp_path, patches=candidates)
     assert session.usable_patch(ctx.patches, session.STOCK_SHA256, ctx.hardware)[0] is None
-    assert {p["result_sha256"] for _, p in ctx.patches if p["test_only"]} == {V6_SHA}
+    assert {p["result_sha256"] for _, p in ctx.patches if p["test_only"]} == {V6_SHA, V61_OLD_SHA}
 
 
 def test_device_resume_only_for_the_original_image(tmp_path):
   ctx = context(tmp_path)
   ctx.store.add_backup({"ts": "test", "code_sha256": session.STOCK_SHA256, "code_ok": True})
-  for sha, allowed in [(V61_SHA, True), (V6_SHA, False), ("00" * 32, False), (None, False)]:
+  for sha, allowed in [(V61_SHA, True), (V61_OLD_SHA, False), (V6_SHA, False), ("00" * 32, False), (None, False)]:
     ctx.store.set_journal({"direction": "update", "phase": "erased", "target_sha256": sha})
     offers = session.offers({"where": "boot"}, ctx.store, ctx.patches, ctx.hardware)
     assert offers["resume"] is allowed and offers["restore"]
@@ -116,7 +118,7 @@ def patched_image(device):
   return img
 
 
-@pytest.mark.parametrize("source", [angle.V5_1, angle.V6])
+@pytest.mark.parametrize("source", [angle.V5_1, angle.V6, angle.V6_1_OLD])
 def test_device_install_update_and_restore_plans(device, patched_image, source):
   ctx, stock = device
   img = patched_image
@@ -129,8 +131,9 @@ def test_device_install_update_and_restore_plans(device, patched_image, source):
   with pytest.raises(session.Abort, match="restore source"):
     session.plan_images(ctx, "restore", "ff" * 32)
   install_blocks = [0x10000, 0x30000, 0x40000, 0x50000]
+  old_blocks = install_blocks if source == angle.V6_1_OLD else [0x30000, 0x40000, 0x50000]
   for src, tgt, blocks in ((stock, img, install_blocks), (old, updated, [0x10000, 0x40000, 0x50000]),
-                           (img, stock, install_blocks), (old, stock, [0x30000, 0x40000, 0x50000])):
+                           (img, stock, install_blocks), (old, stock, old_blocks)):
     erase, write = vbf.plan(src, tgt)
     assert erase[0] == write[-1] == vbf.GUARD and [a for a, _ in write] == blocks
     plan = uds_flash.Plan(vbf.build_app_vbf(src, tgt), driver, src, guard_vbf_bytes=guard)
@@ -140,6 +143,7 @@ def test_device_install_update_and_restore_plans(device, patched_image, source):
 
 @pytest.mark.parametrize("direction,src,tgt,expected", [
   ("restore", V61_SHA, session.STOCK_SHA256, V61_SHA), ("restore", V6_SHA, session.STOCK_SHA256, V6_SHA),
+  ("restore", V61_OLD_SHA, session.STOCK_SHA256, V61_OLD_SHA), ("update", V61_OLD_SHA, V61_SHA, V61_SHA),
   ("update", V6_SHA, V61_SHA, V61_SHA), ("flash", session.STOCK_SHA256, V61_SHA, V61_SHA),
 ])
 def test_recover_original_blocks(device, monkeypatch, direction, src, tgt, expected):
@@ -156,6 +160,7 @@ def test_recover_original_blocks(device, monkeypatch, direction, src, tgt, expec
 
 
 @pytest.mark.parametrize("target,erased,changed,allowed", [
+  (V61_OLD_SHA, 0x10000, 0x10000, True), (V61_OLD_SHA, 0x40000, 0x10000, False),
   (V61_SHA, 0x10000, 0x10000, True), (V61_SHA, 0x40000, 0x10000, False),
   (V6_SHA, 0x10000, 0x10000, False), (V61_SHA, 0x20000, 0x20000, False),
 ])
@@ -198,15 +203,24 @@ def test_device_refuses_to_retarget_finish(device, monkeypatch):
   assert ctx.store.journal()["phase"] == "erased"
 
 
-def test_device_full_readback(device, patched_image, monkeypatch):
-  ctx, _ = device
+@pytest.mark.parametrize("installed,stale", [(V61_OLD_SHA, V61_SHA), (V61_SHA, V61_OLD_SHA)])
+def test_device_full_readback(device, monkeypatch, installed, stale):
+  ctx, stock = device
+  # Both builds report the same F188 and calibration. Prefer the nine actual CRCs to a stale journal.
+  ctx.store.set_journal({"phase": "done", "direction": "update", "target_sha256": stale})
   monkeypatch.setattr(session, "identify", lambda *args: {"where": "app", "modified": True, "f188": "KSD5+3210X+C+00"})
-  monkeypatch.setattr(session, "verify_image", lambda ctx, img, name: [] if img == patched_image else ["different"])
+
+  def crcs(img):
+    vbf.use_image(img)
+    return {e: vbf.crc16(vbf.to_file_form(e[0], img[e[0]:e[1]])) for e in vbf.MEM_TABLE}
+
+  actual = crcs(patch.apply(session.patch_by_result(ctx.patches, installed)[1], stock))
+  assert len(actual) == 9
+  monkeypatch.setattr(session, "crc_entries", lambda ctx, img: {e: (actual[e], crc) for e, crc in crcs(img).items()})
   ident = session.identify_full(ctx)
-  assert ident["verified"] and ident["test_only"] and ident["result_sha256"] == V61_SHA
-  assert view.angle_line({"identity": ident}) == "V6.1 (test only)"
+  assert ident["verified"] and ident["test_only"] and ident["result_sha256"] == installed
   offers = session.offers(ident, ctx.store, ctx.patches, ctx.hardware)
-  assert offers["restore"] and not offers["update"]
+  assert offers["restore"] and offers["update"] == (installed == V61_OLD_SHA)
 
 
 @pytest.mark.parametrize("raw,limit", [(20, 2241), (30, 1982), (40, 1724), (120, 862)])

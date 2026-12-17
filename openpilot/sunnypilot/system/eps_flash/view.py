@@ -27,8 +27,8 @@ from openpilot.sunnypilot.system.eps_flash.session import STOCK_F188, load_relea
 
 TITLES = {
   "backup": "back up",
-  "install": "install V6.1",
-  "update": "update to V6.1",
+  "install": "install V6.1 fix",
+  "update": "update to V6.1 fix",
   "finish": "finish install",
   "restore_stock": "restore stock",
   "stop": "stop",
@@ -149,7 +149,8 @@ def angle_line(st: dict) -> str:
     if patch.get("test_only") and re.match(r"V\d", patch.get("name") or ""):
       if i.get("test_only"):
         line = line.removesuffix(" (test only)")
-      return short(f"{line} to {patch['name']}")
+      target = patch["name"].removesuffix(" (test only)")
+      return short(f"{line} to {target} (test)")
     line = short(f"{line}, update to {to}" if to else f"{line}, update available")
   return line
 

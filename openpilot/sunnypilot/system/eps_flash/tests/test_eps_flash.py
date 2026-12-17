@@ -745,18 +745,19 @@ class TestDaemon:
     d.identity = {**APP_M1, **prev}
     preview = d.snapshot()
     assert preview["offers"]["update"] and preview["offers"]["patch"]["test_only"]
-    assert view.angle_line(preview) == "V5.1 to V6.1 (test only)"
+    assert view.angle_line(preview) == "V5.1 to V6.1 fix (test)"
     d.transport_factory = d._cereal_transport
     assert d.snapshot()["offers"] == preview["offers"]
     d.identity = APP_STOCK
     install = d.snapshot()["offers"]
-    assert install["flash"] and install["patch"]["name"] == "V6.1 (test only)"
+    assert install["flash"] and install["patch"]["name"] == "V6.1 fix (test only)"
     assert install["patch"]["result_sha256"] == preview["offers"]["patch"]["result_sha256"]
     assert all(view.SLIDER[action] == "V6.1 bench only" for action in ("install", "update", "finish"))
 
-  def test_default_device_worker_recognizes_v61_on_can(self, tmp_path, monkeypatch):
+  @pytest.mark.parametrize("frame,update", [("5000000015ab6acc", True), ("5000000016ab6acb", False)])
+  def test_default_device_worker_recognizes_v61_on_can(self, tmp_path, monkeypatch, frame, update):
     # Keep the daemon's normal transport and frame parser. Replace only the connection to pandad and the DID reply.
-    frames = iter([(0x6B3, bytes.fromhex("5000000015ab6acc"))])
+    frames = iter([(0x6B3, bytes.fromhex(frame))])
     monkeypatch.setattr(canio.CerealTransport, "__init__", lambda self: None)
     monkeypatch.setattr(canio.CerealTransport, "recv", lambda self, timeout: next(frames, None))
     monkeypatch.setattr(U.Uds, "request", lambda self, *args, **kw: bytes.fromhex("62f188") + APP_M1["f188"].encode())
@@ -767,8 +768,8 @@ class TestDaemon:
     wait(d)
     st = d.snapshot()
     assert d.result["ok"] and st["identity"]["recognized_by"] == "ident"
-    assert view.angle_line(st) == "V6.1 (test only)"
-    assert st["offers"]["restore"] and not st["offers"]["update"]
+    assert view.angle_line(st) == ("V6.1 to V6.1 fix (test)" if update else "V6.1 fix (test only)")
+    assert st["offers"]["restore"] and st["offers"]["update"] is update
 
   def test_command_runs_once_per_id_and_session_param_brackets_it(self, tmp_path, monkeypatch):
     d, params = daemon(tmp_path, monkeypatch)

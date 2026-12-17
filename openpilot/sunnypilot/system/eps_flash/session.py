@@ -58,10 +58,12 @@ MAX_CYCLES = 90
 
 # This fork is for a Panda/CAN simulator bench. The bus cannot distinguish it from a vehicle.
 # Pin the entire test patch (including metadata and runs). P.apply also verifies both image hashes.
-BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_15_r9b_test.json")
+V61_OLD_PATCH = os.path.join(PATCH_DIRS[0], "angle_15_r9b_test.json")
+BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_16_r9b_test.json")
 BENCH_DIGESTS = {
   os.path.join(PATCH_DIRS[0], "angle_14_r9b_test.json"): "8b8004b33b2b6fa410bc19880ac604600478fdff1bc91f3c6267907e439fa466",
-  BENCH_PATCH: "8c34504d016bfb6fd6a8d2a13e751285aabe625d6e73a002330e9c7fe858c003",
+  BENCH_PATCH: "e367d0f997780d06f84f0a6033368a13464c02b2a913d296c6105757dbf6785f",
+  V61_OLD_PATCH: "8c34504d016bfb6fd6a8d2a13e751285aabe625d6e73a002330e9c7fe858c003",
 }
 
 # Car battery as pandaStates.voltage reads it, minimum over the last 10 s. This car's segment starts in
@@ -342,7 +344,7 @@ def usable_patch(patches, stock_sha: str, hardware: bool):
   if hardware:
     cands = [(path, p) for path, p in cands if path == BENCH_PATCH and pinned_bench_patch(path, p)]
     if not cands:
-      return None, "V6.1 bench patch missing or changed"
+      return None, "V6.1 fix bench patch missing or changed"
   if not cands:
     return None, "no patch for this image"
   top = max(_build(p) for _, p in cands)
@@ -462,7 +464,7 @@ def identify_known(ctx: Ctx, listen_s: float = 1.0) -> dict:
     ident["verified"] = False
     ident["recognized"] = False
     releases = load_releases()
-    # Recognize both bench images. V6 is only an update/restore source.
+    # Recognize older bench images as update and restore sources.
     for path, p in ctx.patches:
       if pinned_bench_patch(path, p):
         releases.append({**P.release_entry(p), "test_only": True})
@@ -772,7 +774,7 @@ def plan_images(ctx: Ctx, direction: str, old_sha: str | None = None) -> tuple[b
   if old_sha is not None:
     cands = [(path, p) for path, p in cands if p["result_sha256"] == old_sha]
   elif ctx.hardware:
-    # With no journal, only the pinned V6.1 image covers the union of known bench blocks.
+    # With no journal, use the current pinned image to cover the union of known bench blocks.
     cands = [(path, p) for path, p in cands if path == BENCH_PATCH and pinned_bench_patch(path, p)]
   if not cands:
     raise Abort("no patch file for this unit's image on the device: the restore source cannot be rebuilt")
@@ -1187,8 +1189,10 @@ def repair_changed(ctx: Ctx, recovered: bool = False) -> dict:
       except P.PatchError:
         pass
   blocks = KIT_BLOCKS
-  target, _ = usable_patch(ctx.patches, STOCK_SHA256, hardware=True)
-  if target and target[1]["result_sha256"] in (j0.get("source_sha256"), j0.get("target_sha256")):
+  # Both V6.1 builds change the monitor block. The journal must also record its erase.
+  involved = (j0.get("source_sha256"), j0.get("target_sha256"))
+  if any(path in (V61_OLD_PATCH, BENCH_PATCH) and pinned_bench_patch(path, p) and p["result_sha256"] in involved
+         for path, p in ctx.patches):
     blocks = (V61_MONITOR_BLOCK,) + blocks
   pick = None
   for name, img in cands:

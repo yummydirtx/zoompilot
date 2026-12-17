@@ -96,7 +96,7 @@ class TestFill:
     state = SimpleNamespace(angle_eps=True, angle_fb=fb)
     eps = car_state_sp().zoompilot.angleEps
     fill_angle_eps(eps, state, SimpleNamespace())
-    assert (eps.firmwareBuild, eps.firmwareCalId) == (0x15, 0xAB6A)
+    assert (eps.firmwareBuild, eps.firmwareCalId) == (0x16, 0xAB6A)
     assert eps.torqueLimit == pytest.approx(1.34775) and eps.torqueSlewQ10 == 6620
     fb.active_torque_limits = None
     fill_angle_eps(eps, state, SimpleNamespace())

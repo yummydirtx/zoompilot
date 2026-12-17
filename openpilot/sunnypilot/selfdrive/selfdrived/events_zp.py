@@ -32,7 +32,7 @@ AssistState = custom.LongitudinalPlanSP.SpeedLimit.AssistState
 IcbmActivation = custom.CarStateZP.IcbmActivation
 
 IS_MICI = HARDWARE.get_device_type() == 'mici'
-EPS_UPDATE_TEXT = "V6.1 simulator only. Check Developer settings"
+EPS_UPDATE_TEXT = "V6.1 fix simulator only. Check Developer settings"
 
 EVENT_NAME_ZP = {v: k for k, v in EventNameZP.schema.enumerants.items()}
 

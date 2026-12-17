@@ -1,7 +1,8 @@
 # zoompilot
 
 > **EPS V6.1 simulator bench only** · Based on [zoompilot develop at 48fb2d7](https://github.com/zoompilot/zoompilot/commit/48fb2d753c192d44e64b21d350d03d950307ed6e).
-> On this fork's `develop` branch, ZoomPilot, Panda and the on-device EPS flasher use test-only V6.1 by default.
+> On this fork's `develop` branch, ZoomPilot, Panda and the on-device EPS flasher target the V6.1 monitor fix (`0x16`, test only).
+> The flasher can update the original V6.1 (`0x15`) directly using the simulator’s verified stock backup.
 > **Never connect this build to a vehicle.** It cannot distinguish the simulator from a real EPS on CAN.
 > See [V6.1 setup and verification](docs/zoompilot/mazda-angle-eps.md#v6-simulation) for the bench workflow.
 

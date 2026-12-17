@@ -1,3 +1,9 @@
+EPS V6.1 simulator monitor fix
+==============================
+* Use Developer → EPS firmware to update build `0x15` directly to `0x16` on the isolated simulator.
+* The LKAS monitor and output stage share the active angle ceiling. The calibration and slew are unchanged.
+* The receiver and Panda reject `0x15` for angle control. The flasher still recognizes it for update and restore.
+
 EPS V6.1 simulator bench
 ========================
 * The Mazda receiver, Panda and the on-device flasher now target test-only V6.1.
