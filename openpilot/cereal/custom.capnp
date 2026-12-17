@@ -683,6 +683,7 @@ struct CarStateZP @0xc879af11c43cb400 {
     # V6.1 in active angle steering only. Both fields are zero without fresh, matching EPS feedback.
     torqueLimit @9 :Float32;  # table ceiling on the same scale as carOutput.actuatorsOutput.torque
     torqueSlewQ10 @10 :UInt16;  # calibrated output units per 4 ms tick, multiplied by 1024
+    speedRaw @11 :UInt16 = 65535;  # active EPS speed in 0.5 km/h steps, unavailable otherwise
 
     # opendbc angle.Cause, mapped by name (card_ext.py); a cause this schema does not name yet
     # (a later EPS revision) is logged as other; the EPS's own code is in epsReason either way
@@ -785,6 +786,8 @@ struct CarControlZP @0xaadf9bc39b7bd41e {
   laneChangeSmoothing @0 :LaneChangeSmoothing;
   icbmHold @1 :Bool;  # SelfdriveStateZP.icbmHold, for the car's button sender
   planAccel @2 :Float32;  # longitudinalPlan.aTarget, for a car that keeps commanding while the driver's gas overrides
+
+  anglePlanLimited @3 :Bool;  # V6.1 limited the model request before the standard curvature limits
 
   struct LaneChangeSmoothing {
     jerkFactor @0 :Float32;

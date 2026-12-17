@@ -92,15 +92,25 @@ class TestFill:
     assert not a.faultSelfClearing and a.seeds == 0
 
   def test_active_angle_limits_clear_on_loss_of_telemetry(self):
-    fb = SimpleNamespace(firmware=angle_module().V6_1, active_torque_limits=(1.34775, 6620))
+    fb = SimpleNamespace(firmware=angle_module().V6_1, active_torque_limits=(1.34775, 6620),
+                         speed={"speed_used_kph": 11.5, "speed_subst": False}, speed_ns=1, now_ns=2)
     state = SimpleNamespace(angle_eps=True, angle_fb=fb)
     eps = car_state_sp().zoompilot.angleEps
     fill_angle_eps(eps, state, SimpleNamespace())
     assert (eps.firmwareBuild, eps.firmwareCalId) == (0x16, 0xAB6A)
     assert eps.torqueLimit == pytest.approx(1.34775) and eps.torqueSlewQ10 == 6620
+    assert eps.speedRaw == 23
+    fb.speed["speed_subst"] = True
+    fill_angle_eps(eps, state, SimpleNamespace())
+    assert eps.speedRaw == 65535
+    fb.speed["speed_subst"] = False
+    fb.now_ns = 200_000_002
+    fill_angle_eps(eps, state, SimpleNamespace())
+    assert eps.speedRaw == 65535
+    fb.now_ns = 2
     fb.active_torque_limits = None
     fill_angle_eps(eps, state, SimpleNamespace())
-    assert eps.torqueLimit == 0 and eps.torqueSlewQ10 == 0
+    assert eps.torqueLimit == 0 and eps.torqueSlewQ10 == 0 and eps.speedRaw == 65535
 
   def test_self_clearing_and_seeds(self):
     angle = angle_module()

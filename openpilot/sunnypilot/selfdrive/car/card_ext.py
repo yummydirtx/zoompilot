@@ -46,6 +46,11 @@ def fill_angle_eps(angle_eps, car_state, controller) -> None:
   angle_eps.steerActuatorDelay = float(delay) if delay is not None else 0.0
   limits = getattr(fb, "active_torque_limits", None)
   angle_eps.torqueLimit, angle_eps.torqueSlewQ10 = limits or (0., 0)
+  speed = getattr(fb, "speed", None)
+  # SPEED arrives every 96 ms. Allow one missed report for planning. The existing EPS
+  # interlock and display keep their own timeouts.
+  fresh = speed and fb.speed_ns is not None and 0 <= fb.now_ns - fb.speed_ns <= 200_000_000
+  angle_eps.speedRaw = round(speed["speed_used_kph"] * 2) if limits and fresh and not speed["speed_subst"] else 65535
   firmware = getattr(fb, "firmware", None)
   angle_eps.firmwareBuild, angle_eps.firmwareCalId = (int(firmware[0]) & 0xFF, int(firmware[1]) & 0xFFFF) if firmware else (0, 0)
 

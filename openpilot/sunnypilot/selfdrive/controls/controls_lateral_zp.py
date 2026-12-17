@@ -4,6 +4,8 @@ Copyright (c) 2026-, Zeph Leggett.
 This file is part of zoompilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import math
+
 import numpy as np
 
 import openpilot.cereal.messaging as messaging
@@ -14,6 +16,7 @@ from opendbc.sunnypilot.car.lateral_tune import get_steer_slew_schedule
 from openpilot.common.realtime import DT_CTRL
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.locationd.speed_bin_learner import LIVE_TORQUE_PARAMETERS_SP_SERVICE
+from openpilot.sunnypilot.selfdrive.controls.lib.angle_plan import angle_plan_curvature
 from openpilot.sunnypilot.selfdrive.controls.lib.lane_change_smoothing import LaneChangeSmoothing, clip_curvature_rate
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorque as LatControlTorqueV0
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v2 import LatControlTorque as LatControlTorqueV2
@@ -36,6 +39,7 @@ class ControlsLateralZP:
 
   def __init__(self, CP: structs.CarParams):
     self.lane_change_smoothing = LaneChangeSmoothing()
+    self.angle_plan_limited = False
 
     # steer-limit classifier (lib/steer_limit.py): None on brands without carcontroller rate
     # limits and on angle-steered cars, where controlsd's flag is left untouched
@@ -130,6 +134,16 @@ class ControlsLateralZP:
       self.steer_limited_by_safety = False
       if hasattr(self.LaC, "sat_time"):
         self.LaC.sat_time = 0.
+
+  def plan_angle_request(self, active: bool, scripted: bool, requested: float) -> float:
+    """Shape only the model path. Disengaging or switching to a scripted plan clears the release ramp."""
+    was_limited = self.angle_plan_limited
+    self.angle_plan_limited = False
+    if not active or scripted:
+      return requested
+    planned = angle_plan_curvature(self.CP, self.sm, self.VM, requested, self.desired_curvature, was_limited)
+    self.angle_plan_limited = math.isfinite(requested) and planned != requested
+    return planned
 
   def lane_change_curvature(self, sm: messaging.SubMaster, lat_active: bool, v_ego: float,
                             new_desired_curvature: float, prev_desired_curvature: float) -> float:

@@ -109,6 +109,8 @@ class ControlsExt(ModelStateBase, ControlsLateralZP):
     # Mazda radar race keeps the PCM on openpilot's command through a press, as stock MRCC does
     CC_SP.zoompilot.planAccel = float(sm['longitudinalPlan'].aTarget)
 
+    CC_SP.zoompilot.anglePlanLimited = self.angle_plan_limited
+
     # lane-change pace clamp telemetry, for offline validation
     CC_SP.zoompilot.laneChangeSmoothing.jerkFactor = float(self.lane_change_smoothing.jerk_factor)
 

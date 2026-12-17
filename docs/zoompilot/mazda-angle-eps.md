@@ -47,6 +47,35 @@ to estimate the table ceiling for the torque bar. The log fields
 `carStateSP.zoompilot.angleEps.torqueLimit` (carOutput scale) and `torqueSlewQ10`
 are zero outside that state. The bar then uses its existing speed schedule.
 
+### Angle planning under sustained saturation
+
+On the simulator with build `0x16`, controlsd uses the speed-dependent ceiling to
+limit further increases in the model's requested steering angle. This acts on lateral
+requests even with longitudinal control off. The model path, cruise targets, hardware
+limits and scripted test maneuvers are unchanged.
+
+The planner requires sustained AT_LIMIT, valid matching feedback, and LKAS effective
+output within one telemetry interval of the speed-dependent ceiling. It checks the
+direction of the wheel, requested angle and delivered effort. A driver press,
+handover, stale feedback or steering fault clears the adjustment. Requests to unwind
+or reverse direction pass through. Normal lane-change smoothing, jerk, acceleration
+and angle limits still run downstream.
+
+The [planner](../../openpilot/sunnypilot/selfdrive/controls/lib/angle_plan.py) uses the
+[build 0x16 calibration](https://github.com/yummydirtx/eps-cfw/blob/69ca49f68143799deb0537ec58686011dc70df22/spec30/confirmed_cals.py)
+and the ceiling from opendbc. It estimates the angle error that would use up the
+proportional part of the EPS loop at rest, with a reserve for an opposing integrator.
+Feed-forward, reference shaping, stall compensation and rack load can all change the
+response. This estimate bounds additional lead over the measured wheel. It cannot
+predict the angle the simulator will reach. If the target already exceeds the estimate,
+the planner can hold it while the model requests more steering. When saturation eases,
+the target can grow again by up to the sender's rate limit per frame.
+
+For validation, log `carStateSP.zoompilot.angleEps.speedRaw` (half km/h, 65535 when
+unavailable) and `carControlSP.zoompilot.anglePlanLimited` alongside the model path,
+measured angle, EPS reference and actual lateral error. A smaller request-to-wheel
+gap on a fixed replay alone cannot demonstrate improved path tracking.
+
 ### On the simulator
 
 Keep the simulator's original verified KSD5 stock backup and journal under the same VIN.
@@ -125,26 +154,14 @@ Untouched, and why:
 
 ## Saturation
 
-Mazda is in `latcontrol_angle`'s `use_steer_limited_by_safety`, beside Tesla and Hyundai: the car
-side limits the target itself (`apply_steer_angle_limits_vm`, the EPS's own clamp, the engage
-fade, STANDBY at the wheel), so carOutput differs from the plan by more than 2.5 deg exactly when
-openpilot's command was limited. Saturation now means "the command was limited for 0.8 s"
-(`steerLimitTimer`), not "the wheel is 2.5 deg from the plan for 0.8 s".
+The Mazda angle path compares the plan with the measured steering angle. A gap over
+2.5 degrees or a restricted curvature request counts toward the saturation timer
+while speed exceeds 5 m/s and the driver is not steering. The V6.1 planner passes
+its own limiting flag into this check. The existing stand-by reset still applies.
 
-What changes in `steerSaturated` ("Turn Exceeds Steering Limit"; selfdrived also needs an
-undershooting turn over 1 m/s^2 and no steeringPressed for 2 s):
-
-- no longer raised when the EPS runs behind a command that went out as asked: the angle loop's
-  lag in a curve entry, the EPS's own authority table (AUTH_CLIP), an output that is stuck. The
-  tuned loop runs 6 to 16 deg short of a 30 deg turn at 8 m/s for seconds (opendbc rev24 item 7a,
-  simulated); with the old rule that was a "Turn Exceeds Steering Limit" in an ordinary turn.
-- still raised when the rate limits, the EPS clamp or STANDBY hold the command back from a
-  turning plan (on opendbc's stop-and-go pull-away into a 90 deg plan, both rules saturate on the
-  same frame).
-- a stuck output is told by `angleEpsTracking` instead (below). AUTH_CLIP has no alert of its own
-  now: it is logged (`angleEps.authorityLimited`).
-
-`test_angle_saturation.py`.
+The turn warning also requires an active controller, an undershooting turn, and no
+recent steering press. Its comparison still uses the original model curvature.
+See `test_angle_saturation.py`, `test_angle_standby_saturation.py` and `test_angle_plan.py`.
 
 ## Events
 

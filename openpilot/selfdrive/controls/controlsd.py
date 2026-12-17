@@ -146,8 +146,11 @@ class Controls(ControlsExt):
       new_desired_curvature = self.sm['lateralManeuverPlan'].desiredCurvature if CC.latActive else self.curvature
     else:
       new_desired_curvature = model_v2.action.desiredCurvature if CC.latActive else self.curvature
+    new_desired_curvature = self.plan_angle_request(CC.latActive, maneuver_active, new_desired_curvature)
     new_desired_curvature = self.lane_change_curvature(self.sm, CC.latActive, CS.vEgo, new_desired_curvature, self.desired_curvature)
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
+    # A restricted target must still count toward the measured steering saturation warning.
+    curvature_limited |= self.angle_plan_limited
     lat_delay = self.sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS
 
     actuators.curvature = self.desired_curvature
