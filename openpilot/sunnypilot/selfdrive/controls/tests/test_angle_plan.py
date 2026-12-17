@@ -1,4 +1,4 @@
-"""V6.2 steering target shaping on the isolated simulator."""
+"""V6.4 steering target shaping on the isolated simulator."""
 import math
 from types import SimpleNamespace
 
@@ -30,12 +30,14 @@ class Planner(ControlsLateralZP):
     self.lp = log.VehicleParameters.new_message(valid=True, angleOffsetDeg=0.7, roll=0.02)
     sp = custom.CarStateSP.new_message()
     self.eps = sp.zoompilot.angleEps
-    self.eps.firmwareBuild, self.eps.firmwareCalId = angle.V6_2
+    self.eps.firmwareBuild, self.eps.firmwareCalId = angle.V6_4
     self.eps.atLimit = True
     self.eps.speedRaw = raw
-    self.eps.torqueLimit = angle.v62_angle_limit(raw) * UNITS_TO_COUNTS / CarControllerParams.STEER_MAX
-    self.eps.torqueSlewQ10 = angle.V62_RL_Q10
-    self.output = SimpleNamespace(torque=self.eps.torqueLimit * sign)
+    self.eps.torqueLimit = angle.v64_angle_limit(raw) * UNITS_TO_COUNTS / CarControllerParams.STEER_MAX
+    self.eps.torqueSlewQ10 = angle.V64_RL_Q10
+    counts = 4 * int(sign * angle.v64_angle_limit(raw) * UNITS_TO_COUNTS / 4)
+    assert -2048 <= counts <= 2044
+    self.output = SimpleNamespace(torque=counts / CarControllerParams.STEER_MAX)
     self.sm = Messages(carState=self.cs, carStateSP=sp, vehicleParameters=self.lp, carOutput=SimpleNamespace(actuatorsOutput=self.output))
     self.sm.recv_frame = dict.fromkeys(self.sm, self.sm.frame)
     self.desired_curvature = self.curvature(76. * sign)
@@ -60,13 +62,17 @@ def test_outward_lead_uses_eps_table_and_live_vehicle_model(raw, sign):
 
 
 def test_firmware_knots_and_interpolation():
-  assert lead_degrees(20) == pytest.approx(36.288, abs=0.001)
-  assert lead_degrees(53) == pytest.approx(18.205, abs=0.001)
+  assert lead_degrees(20) == pytest.approx(41.285, abs=0.001)
+  assert lead_degrees(40) == pytest.approx(40.520, abs=0.001)
+  assert lead_degrees(53) == pytest.approx(19.571, abs=0.001)
+  assert lead_degrees(56) == pytest.approx(17.870, abs=0.001)
+  assert lead_degrees(64) == pytest.approx(18.675, abs=0.001)
   assert lead_degrees(100) == pytest.approx(16.738, abs=0.001)
   assert lead_degrees(240) == lead_degrees(260)
 
 
 @pytest.mark.parametrize("field,value", [
+  ("firmwareBuild", 0x17), ("firmwareBuild", 0x18), ("firmwareCalId", 0xA730),
   ("firmwareBuild", 0x15), ("firmwareBuild", 0x16), ("firmwareCalId", 0xAB6A),
   ("firmwareBuild", 0x11), ("firmwareCalId", 0), ("speedRaw", 65535), ("speedRaw", 80),
   ("torqueLimit", 0.), ("torqueLimit", float("nan")), ("torqueSlewQ10", 5296), ("epsReason", 7),

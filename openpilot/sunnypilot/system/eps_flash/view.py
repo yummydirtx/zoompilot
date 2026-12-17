@@ -27,8 +27,8 @@ from openpilot.sunnypilot.system.eps_flash.session import STOCK_F188, load_relea
 
 TITLES = {
   "backup": "back up",
-  "install": "install V6.2",
-  "update": "update to V6.2",
+  "install": "install V6.4",
+  "update": "update to V6.4",
   "finish": "finish install",
   "restore_stock": "restore stock",
   "stop": "stop",
@@ -37,7 +37,7 @@ TITLES = {
 ACTIONS = tuple(TITLES)
 
 # the one confirmation of an erasing action: the mici slider
-BENCH_CONFIRM = "V6.2 bench only"
+BENCH_CONFIRM = "V6.4 bench only"
 SLIDER = {"install": BENCH_CONFIRM, "update": BENCH_CONFIRM, "restore_stock": "slide to restore", "finish": BENCH_CONFIRM}
 
 LINE_MAX = 26      # characters on one line of a mici card at its font; longer text drops words, never shrinks

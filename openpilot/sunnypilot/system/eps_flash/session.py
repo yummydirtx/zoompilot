@@ -60,10 +60,12 @@ MAX_CYCLES = 90
 # Pin the entire test patch (including metadata and runs). P.apply also verifies both image hashes.
 V61_OLD_PATCH = os.path.join(PATCH_DIRS[0], "angle_15_r9b_test.json")
 V61_PATCH = os.path.join(PATCH_DIRS[0], "angle_16_r9b_test.json")
-BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_17_r9b_test.json")
+V62_PATCH = os.path.join(PATCH_DIRS[0], "angle_17_r9b_test.json")
+BENCH_PATCH = os.path.join(PATCH_DIRS[0], "angle_19_r9b_test.json")
 BENCH_DIGESTS = {
   os.path.join(PATCH_DIRS[0], "angle_14_r9b_test.json"): "8b8004b33b2b6fa410bc19880ac604600478fdff1bc91f3c6267907e439fa466",
-  BENCH_PATCH: "637ae3fe86106d5048425108983476c17b236ca224be640bfb20b0c6a15751c4",
+  BENCH_PATCH: "04353f60a78736a13eeb4540108771ce02cf790ee6dda7316710734e14ce5e44",
+  V62_PATCH: "637ae3fe86106d5048425108983476c17b236ca224be640bfb20b0c6a15751c4",
   V61_PATCH: "e367d0f997780d06f84f0a6033368a13464c02b2a913d296c6105757dbf6785f",
   V61_OLD_PATCH: "8c34504d016bfb6fd6a8d2a13e751285aabe625d6e73a002330e9c7fe858c003",
 }
@@ -341,12 +343,12 @@ def _build(p: dict) -> int:
 
 
 def usable_patch(patches, stock_sha: str, hardware: bool):
-  """The device always targets the bundled V6.2 bench image. Offline rehearsals can supply their own patches."""
+  """The device always targets the bundled V6.4 bench image. Offline rehearsals can supply their own patches."""
   cands = [(path, p) for path, p in patches if p["stock_sha256"] == stock_sha]
   if hardware:
     cands = [(path, p) for path, p in cands if path == BENCH_PATCH and pinned_bench_patch(path, p)]
     if not cands:
-      return None, "V6.2 bench patch missing or changed"
+      return None, "V6.4 bench patch missing or changed"
   if not cands:
     return None, "no patch for this image"
   top = max(_build(p) for _, p in cands)
@@ -770,7 +772,7 @@ def plan_images(ctx: Ctx, direction: str, old_sha: str | None = None) -> tuple[b
     except P.PatchError as e:
       raise Abort(str(e)) from e
     return own_img, tgt, os.path.basename(path)
-  # Restore must cover every changed block. V6.1 and V6.2 also change the monitor block, so an arbitrary
+  # Restore must cover every changed block. V6.1 and later builds also change the monitor block, so an arbitrary
   # older patch can no longer stand in for the image that was installed or interrupted.
   cands = [(path, p) for path, p in ctx.patches if p["stock_sha256"] == own["code_sha256"]]
   if old_sha is not None:
@@ -1191,9 +1193,9 @@ def repair_changed(ctx: Ctx, recovered: bool = False) -> dict:
       except P.PatchError:
         pass
   blocks = KIT_BLOCKS
-  # V6.1 and V6.2 change the monitor block. The journal must also record its erase.
+  # V6.1 and later builds change the monitor block. The journal must also record its erase.
   involved = (j0.get("source_sha256"), j0.get("target_sha256"))
-  if any(path in (V61_OLD_PATCH, V61_PATCH, BENCH_PATCH) and pinned_bench_patch(path, p) and p["result_sha256"] in involved
+  if any(path in (V61_OLD_PATCH, V61_PATCH, V62_PATCH, BENCH_PATCH) and pinned_bench_patch(path, p) and p["result_sha256"] in involved
          for path, p in ctx.patches):
     blocks = (MONITOR_BLOCK,) + blocks
   pick = None

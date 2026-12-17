@@ -32,7 +32,7 @@ AssistState = custom.LongitudinalPlanSP.SpeedLimit.AssistState
 IcbmActivation = custom.CarStateZP.IcbmActivation
 
 IS_MICI = HARDWARE.get_device_type() == 'mici'
-EPS_UPDATE_TEXT = "V6.2 simulator only. Check Developer settings"
+EPS_UPDATE_TEXT = "V6.4 simulator only. Check Developer settings"
 
 EVENT_NAME_ZP = {v: k for k, v in EventNameZP.schema.enumerants.items()}
 
@@ -259,7 +259,7 @@ EVENTS_ZP: dict[int, dict[str, Alert | AlertCallbackType]] = {
   # An EPS build or calibration this openpilot does not speak: steerFaultPermanent, so upstream's
   # steerUnavailable already refuses entry and disables, but its "restart the car" does not help.
   # These say which side to update. PERMANENT and MID, over steerUnavailable's LOWER / LOW texts.
-  # The bench flasher recognizes older releases as update sources for V6.2.
+  # The bench flasher recognizes older releases as update sources for V6.4.
   EventNameZP.angleEpsBuildOld: {
     ET.PERMANENT: NormalPermanentAlert("EPS Firmware Needs Updating", EPS_UPDATE_TEXT, priority=Priority.MID),
   },

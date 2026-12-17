@@ -1,3 +1,9 @@
+EPS V6.4 simulator bench
+========================
+* Update directly from V6.2 to test-only V6.4 (`0x19`, calibration `0x0DB3`). Restart the comma after updating ZoomPilot.
+* The maximum is 2832 internal units so both steering directions fit in the LKAS_EFFECTIVE signal.
+* The planner allows more angle lead under sustained low-speed saturation. Steering angle, rate and torque slew caps remain unchanged.
+
 EPS V6.2 simulator bench
 ========================
 * The Mazda receiver, Panda and EPS flasher now target test-only build `0x17` with calibration `0xA730`.

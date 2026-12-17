@@ -53,7 +53,7 @@ class TestTorqueUtilization:
     assert _utilization(monkeypatch, structs.CarParams(brand='toyota'), 0.6, 20.0) == 0.6
 
   def test_angle_ceiling_can_exceed_torque_scale(self, monkeypatch):
-    rail = 2465 * (0x1718 * 4 / 32768) / 1200
+    rail = 2832 * (0x1718 * 4 / 32768) / 1200
     assert rail > 1.
     assert _utilization(monkeypatch, MAZDA_ANGLE, -rail / 2, 2., 'angleState', rail) == pytest.approx(-0.5)
 
